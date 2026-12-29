@@ -1,6 +1,6 @@
 /**
  * Enterprise Contractor Auto-Dispatch, Property-Mgmt ROI Calculator,
- * Cryptographic Hash-Chained Audit Ledger & Official Bilingual Statutory Notice Renderer (v2.0)
+ * Cryptographic Hash-Chained Audit Ledger & Official Bilingual Statutory Notice Renderer (v3.0)
  */
 import crypto from 'node:crypto';
 import { normalizeCanonicalDistrict } from './triage.mjs';
@@ -394,7 +394,7 @@ export function renderStatutoryNoticeHtml({ ticket, ledgerEntry = null, ledgerIn
 </head>
 <body>
   <div class="toolbar">
-    <div style="font-size:.82rem;color:#475569">CivicVoice HK v2.0 · Official Bilingual Statutory Record (${escapeHtml(ticket.id)})</div>
+    <div style="font-size:.82rem;color:#475569">CivicVoice HK v3.0 · Official Bilingual Statutory Record (${escapeHtml(ticket.id)})</div>
     <button class="print-btn" onclick="window.print()">🖨️ Print / Save PDF (列印／儲存法定通知書)</button>
   </div>
   <article class="sheet">
@@ -435,7 +435,7 @@ export function renderStatutoryNoticeHtml({ ticket, ledgerEntry = null, ledgerIn
       <tr><th>鏈條完整性 / Ledger Integrity</th><td><span class="verified">${ledgerIntegrity.valid ? 'VERIFIED ✓ — ZERO POST-CALL TAMPERING' : 'TAMPER ALERT ✗'}</span> · Block ${escapeHtml(blockIdx)} of ${escapeHtml(ledgerIntegrity.totalEntries)}</td></tr>
       <tr><th>語音記錄 SHA-256 / Voice Receipt</th><td class="mono">${escapeHtml(ticket.sha256)}</td></tr>
       <tr><th>上一區塊雜湊 / Previous Block Hash</th><td class="mono">${escapeHtml(prevHash)}</td></tr>
-      <tr><th>本區塊鏈雜湊 / Chained Entry Hash</th><td class="mono">${escapeHtml(entryHash)}</td></tr>
+      <tr><th>本區塊鏈雜湊 / Chained Entry Hash</th><td class="mono">${escapeHtml(entryHash)}</td></tr>${ticket.smsReceipt ? `\n      <tr><th>雙語短訊憑證 / Bilingual SMS Receipt</th><td><strong>${escapeHtml(ticket.smsReceipt.receiptId)}</strong> (${escapeHtml(ticket.smsReceipt.deliveryMode)})<br><span style="color:#475569;font-size:.77rem">${escapeHtml(ticket.smsReceipt.residentMessageZh)}</span></td></tr>` : ''}
     </table>
 
     <div class="sigs">

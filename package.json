@@ -1,7 +1,7 @@
 {
   "name": "civicvoice-hk",
-  "version": "2.0.0",
-  "description": "CivicVoice HK v2.0 — Multi-Turn Cantonese & English Elderly Building-Safety Voice AI Agent on Twilio ConversationRelay with Contractor Auto-Dispatch, Hash-Chained Audit Ledger & Cap. 123 Notice Exporter",
+  "version": "3.0.0",
+  "description": "CivicVoice HK v3.0 — Elderly Cantonese-English Code-Switch Building-Safety Voice AI Agent on Twilio ConversationRelay with HMAC-SHA1 Webhook Security, Bilingual SMS Receipts, Estate-Risk MBIS Watchdog & Hash-Chained CSV Compliance Ledger",
   "type": "module",
   "scripts": {
     "start": "node src/server.mjs",

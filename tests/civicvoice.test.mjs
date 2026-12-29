@@ -22,6 +22,66 @@ import {
   computeEnterpriseKpis,
   GENESIS_HASH,
 } from '../src/dispatch-engine.mjs';
+import {
+  computeTwilioSignature,
+  verifyTwilioSignature,
+  getSignatureVerificationStatus,
+} from '../src/twilio-security.mjs';
+import {
+  chineseNumeralToArabic,
+  analyzeCantoneseUtterance,
+  buildBilingualSmsReceipt,
+} from '../src/cantonese-nlp.mjs';
+import {
+  sanitizeCsvCell,
+  CSV_AUDIT_HEADERS,
+} from '../src/analytics-engine.mjs';
+
+/** Minimal RFC-4180 CSV row parser for verifying formula-injection neutralization */
+function parseRfc4180Csv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r') {
+      if (text[i + 1] === '\n') i += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
 
 test('1. Hard 999 life-safety gate triggers immediately for Cantonese gas leak', () => {
   const res = evaluateVoiceUtterance('救命呀！廚房聞到好大陣煤氣味！');
@@ -421,8 +481,8 @@ test('11. Official Bilingual Statutory Notice Exporter serves print-ready HTML &
   }
 });
 
-test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interrupt & /health round-trip', async () => {
-  const server = createCivicVoiceServer();
+test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interrupt & /health v3.0 round-trip', async () => {
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
 
@@ -430,7 +490,8 @@ test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interru
     const healthRes = await fetch(`http://127.0.0.1:${port}/health`);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
-    assert.equal(health.version, '2.0.0');
+    assert.equal(health.version, '3.0.0');
+    assert.equal(health.signatureVerificationMode, 'demo_bypass_no_auth_token');
     assert.equal(health.ledgerVerified, true);
 
     const intRes = await fetch(`http://127.0.0.1:${port}/api/simulate-interrupt`, {
@@ -455,6 +516,8 @@ test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interru
     const ticketsJson = await ticketsRes.json();
     assert.equal(ticketsJson.kpis.autonomousResolutionRatePct, 100);
     assert.ok(ticketsJson.kpis.totalPropertyMgmtSavingsHkd >= 6585);
+    assert.equal(ticketsJson.signatureVerificationMode, 'demo_bypass_no_auth_token');
+    assert.ok(ticketsJson.estateRisk && ticketsJson.estateRisk.portfolioProjection.portfolioEstates === 50);
     assert.equal(ticketsJson.ledgerIntegrity.valid, true);
   } finally {
     server.closeAllConnections?.();
@@ -462,8 +525,8 @@ test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interru
   }
 });
 
-test('13. Security & DoS hardening: /twiml XML-escaping, security headers, HTTP 400 malformed JSON & HTTP 413 payload cap', async () => {
-  const server = createCivicVoiceServer();
+test('13. Security & DoS hardening: /twiml XML-escaping, security headers, HTTP 400/413 & WS 128KB DoS guard', async () => {
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
@@ -494,6 +557,389 @@ test('13. Security & DoS hardening: /twiml XML-escaping, security headers, HTTP 
       body: hugeBody,
     });
     assert.equal(tooBig.status, 413);
+
+    // (d) Oversized >128 KB WebSocket payload -> RFC 6455 1009 Close Frame
+    const closeStatus = await new Promise((resolve, reject) => {
+      const sock = net.createConnection({ port, host: '127.0.0.1' }, () => {
+        const key = crypto.randomBytes(16).toString('base64');
+        sock.write(
+          `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`
+        );
+      });
+      let upgraded = false;
+      const timer = setTimeout(() => {
+        sock.destroy();
+        reject(new Error('WS 128KB DoS guard timeout'));
+      }, 3000);
+      sock.on('data', (chunk) => {
+        if (!upgraded) {
+          if (chunk.toString('utf8').includes('101 Switching Protocols')) {
+            upgraded = true;
+            // Send a real masked RFC 6455 text frame exceeding the 128 KB server buffer cap
+            sock.write(encodeWsTextFrame('A'.repeat(140_000), { mask: true }));
+          }
+          return;
+        }
+        const { messages } = decodeWsFrames(chunk);
+        const closeFrame = messages.find((m) => m.opcode === 0x08);
+        if (closeFrame) {
+          clearTimeout(timer);
+          const code = closeFrame.payload.length >= 2 ? closeFrame.payload.readUInt16BE(0) : 0;
+          sock.destroy();
+          resolve(code);
+        }
+      });
+      sock.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+    assert.equal(closeStatus, 1009, 'Server must send RFC 6455 1009 Message Too Big close frame over 128KB');
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('14. Official Twilio HMAC-SHA1 X-Twilio-Signature verification enforces valid -> 200 and tampered/missing -> 403', async () => {
+  const authToken = 'twilio-secret-auth-token-v3-hk';
+  const server = createCivicVoiceServer({ twilioAuthToken: authToken });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // /health must report enforced_hmac_sha1
+    assert.equal(getSignatureVerificationStatus(authToken), 'enforced_hmac_sha1');
+    const healthRes = await fetch(`${base}/health`);
+    const health = await healthRes.json();
+    assert.equal(health.signatureVerificationMode, 'enforced_hmac_sha1');
+
+    // (a) Valid signed POST /twiml (application/x-www-form-urlencoded) -> 200 TwiML XML
+    const webhookUrl = `${base}/twiml`;
+    const postParams = {
+      CallSid: 'CA-TWILIO-HMAC-9901',
+      From: '+85291234567',
+      To: '+85230001234',
+      lang: 'yue-Hant-HK',
+    };
+    const validSig = computeTwilioSignature({ authToken, url: webhookUrl, params: postParams });
+    assert.equal(
+      verifyTwilioSignature({ authToken, signature: validSig, url: webhookUrl, params: postParams }).valid,
+      true
+    );
+
+    const formBody = new URLSearchParams(postParams).toString();
+    const okPost = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': validSig,
+      },
+      body: formBody,
+    });
+    assert.equal(okPost.status, 200);
+    const okXml = await okPost.text();
+    assert.match(okXml, /<ConversationRelay/);
+
+    // (b) Tampered X-Twilio-Signature header -> 403
+    const badSig = computeTwilioSignature({
+      authToken: 'wrong-attacker-token',
+      url: webhookUrl,
+      params: postParams,
+    });
+    const tamperedSigRes = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': badSig,
+      },
+      body: formBody,
+    });
+    assert.equal(tamperedSigRes.status, 403);
+    const tamperedSigJson = await tamperedSigRes.json();
+    assert.equal(tamperedSigJson.signatureVerificationMode, 'enforced_hmac_sha1');
+
+    // (c) Tampered POST body after signing -> 403
+    const tamperedBodyRes = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': validSig,
+      },
+      body: new URLSearchParams({ ...postParams, From: '+85299999999' }).toString(),
+    });
+    assert.equal(tamperedBodyRes.status, 403);
+
+    // (d) Missing X-Twilio-Signature header -> 403
+    const missingSigRes = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody,
+    });
+    assert.equal(missingSigRes.status, 403);
+
+    // (e) Valid signed GET /twiml?lang=en-US -> 200; unsigned GET -> 403
+    const getUrl = `${base}/twiml?lang=en-US`;
+    const getSig = computeTwilioSignature({ authToken, url: getUrl, params: {} });
+    const okGet = await fetch(getUrl, { headers: { 'X-Twilio-Signature': getSig } });
+    assert.equal(okGet.status, 200);
+    assert.match(await okGet.text(), /transcriptionLanguage="en-US"/);
+
+    const noSigGet = await fetch(getUrl);
+    assert.equal(noSigGet.status, 403);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('15. Cantonese-English code-switch NLP & spoken Chinese floor/slang parsing (六樓B室, 十二樓三號, 石屎爆開, 𨋢困人)', () => {
+  // Spoken Chinese numerals -> Arabic digits
+  assert.equal(chineseNumeralToArabic('六'), '6');
+  assert.equal(chineseNumeralToArabic('十二'), '12');
+  assert.equal(chineseNumeralToArabic('廿五'), '25');
+  assert.equal(chineseNumeralToArabic('三零四'), '304');
+
+  // Spoken floor 六樓B室 + colloquial slang 石屎爆開 -> Cap. 123 MBIS-SPALL-01
+  const spall = evaluateVoiceUtterance('深水埗六樓B室天花石屎爆開，好驚跌落嚟！');
+  assert.equal(spall.ticket.code, 'MBIS-SPALL-01');
+  assert.equal(spall.ticket.district, '深水埗');
+  assert.equal(spall.ticket.unit, '6樓B室');
+  assert.ok(spall.nlp.matchedSlang.includes('SLANG_CONCRETE_SPALL_123'));
+
+  // Spoken floor 十二樓三號 + 水喉爆裂 -> Cap. 344 CAP344-LEAK-02 (not misrouted to concrete spalling!)
+  const pipe = evaluateVoiceUtterance('旺角十二樓三號水喉爆裂，滲水濕晒！');
+  assert.equal(pipe.ticket.code, 'CAP344-LEAK-02');
+  assert.equal(pipe.ticket.district, '旺角');
+  assert.equal(pipe.ticket.unit, '12樓3號');
+  assert.ok(pipe.nlp.matchedSlang.includes('SLANG_PIPE_BURST_344'));
+
+  // Authentic Cantonese-English code-switching
+  const cs = evaluateVoiceUtterance('深水埗 6/F B 室 ceiling water seepage 見到 rusty rebar');
+  const csAnalysis = analyzeCantoneseUtterance('深水埗 6/F B 室 ceiling water seepage 見到 rusty rebar');
+  assert.equal(csAnalysis.isCodeSwitched, true);
+  assert.equal(cs.ticket.codeSwitched, true);
+  assert.equal(cs.ticket.district, '深水埗');
+  assert.equal(cs.ticket.unit, '6/F B 室');
+  assert.equal(cs.ticket.code, 'MBIS-SPALL-01');
+  assert.ok(cs.ticket.matchedCodes.includes('CAP344-LEAK-02'));
+
+  // Colloquial Cantonese life-safety slang 𨋢困人 -> instant 999 escalation
+  const liftTrapped = evaluateVoiceUtterance('救命！紅磡十二樓三號𨋢困人呀！');
+  assert.equal(liftTrapped.action, 'escalate_999');
+  assert.equal(liftTrapped.ticket.severity, 'CRITICAL_999');
+  assert.equal(liftTrapped.ticket.escalatedTo999, true);
+  assert.equal(liftTrapped.ticket.unit, '12樓3號');
+  assert.ok(liftTrapped.nlp.matchedSlang.includes('SLANG_LIFT_TRAPPED_999'));
+});
+
+test('16. Bilingual Resident & Property-Manager SMS/WhatsApp Dispatch Receipt attaches on confirmed dispatches & POST /send-sms', async () => {
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // Turn 1 missing location -> LOCATION_CLARIFY should NOT prematurely emit smsReceipt
+    const t1Res = await fetch(`${base}/api/simulate-turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        callSid: 'CA-SMS-FLOW',
+        utterance: '屋企天花石屎爆開見埋鋼筋呀！',
+      }),
+    });
+    const t1 = await t1Res.json();
+    assert.equal(t1.fsmState, FSM_STATES.LOCATION_CLARIFY);
+    assert.equal(t1.smsReceipt, null);
+
+    // Turn 2 fills spoken Chinese floor -> DISPATCH_CONFIRMED attaches Bilingual SMS Receipt!
+    const t2Res = await fetch(`${base}/api/simulate-turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        callSid: 'CA-SMS-FLOW',
+        utterance: '係觀塘六樓B室呀',
+      }),
+    });
+    const t2 = await t2Res.json();
+    assert.equal(t2.fsmState, FSM_STATES.DISPATCH_CONFIRMED);
+    assert.ok(t2.smsReceipt, 'Confirmed dispatch must include Bilingual SMS Receipt');
+    assert.equal(t2.smsReceipt.receiptId, `SMS-${t2.ticket.id}`);
+    assert.equal(t2.smsReceipt.statutoryShortRef, 'Cap. 123');
+    assert.equal(t2.smsReceipt.ledgerReceiptPrefix, t2.ticket.ledgerEntryHash.slice(0, 16));
+    assert.match(t2.smsReceipt.residentMessageZh, /安居聲線 CivicVoice HK 派單確認/);
+    assert.match(t2.smsReceipt.residentMessageZh, /6樓B室/);
+    assert.match(t2.smsReceipt.managerMessageEn, /CivicVoice HK PM Dispatch/);
+    assert.match(t2.smsReceipt.combinedBody, /---/);
+
+    // Verify 999 SOS receipt copy via buildBilingualSmsReceipt directly
+    const sosRes = await fetch(`${base}/api/simulate-turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        callSid: 'CA-SMS-999',
+        utterance: '紅磡大廈𨋢困人呀！',
+      }),
+    });
+    const sosData = await sosRes.json();
+    assert.ok(sosData.smsReceipt);
+    assert.match(sosData.smsReceipt.residentMessageZh, /999 緊急救援/);
+    assert.match(sosData.smsReceipt.managerMessageEn, /SOS Dispatch/);
+
+    // Live POST /api/tickets/:id/send-sms endpoint (dry-run mode) + 404 check
+    const sendRes = await fetch(`${base}/api/tickets/${encodeURIComponent(t2.ticket.id)}/send-sms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: '+85298887777' }),
+    });
+    assert.equal(sendRes.status, 200);
+    const sendJson = await sendRes.json();
+    assert.equal(sendJson.delivery.ok, true);
+    assert.equal(sendJson.delivery.mode, 'dry_run_simulated');
+    assert.equal(sendJson.delivery.to, '+85298887777');
+    assert.equal(sendJson.smsReceipt.receiptId, `SMS-${t2.ticket.id}`);
+
+    const missSms = await fetch(`${base}/api/tickets/UNKNOWN-999/send-sms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(missSms.status, 404);
+
+    // Direct helper null-safety check
+    assert.equal(buildBilingualSmsReceipt(null), null);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('17. Enterprise Estate-Risk Watchdog & 50-Estate Portfolio Cost-Avoidance Analytics (GET /api/analytics/estate-risk)', async () => {
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // Seed ticket already has 1 Sham Shui Po spalling case; add repeat Sham Shui Po + Mong Kok leak + Hung Hom 999
+    const calls = [
+      { callSid: 'CA-RISK-1', utterance: '深水埗十二樓三號水喉爆裂滲水！' },
+      { callSid: 'CA-RISK-2', utterance: '旺角8樓C室天花漏水發霉' },
+      { callSid: 'CA-RISK-3', utterance: '救命！紅磡六樓B室𨋢困人呀！' },
+    ];
+    for (const c of calls) {
+      const r = await fetch(`${base}/api/simulate-turn`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(c),
+      });
+      assert.equal(r.status, 200);
+    }
+
+    const res = await fetch(`${base}/api/analytics/estate-risk?estates=50`);
+    assert.equal(res.status, 200);
+    const analytics = await res.json();
+
+    assert.equal(analytics.totalTicketsAnalyzed, 4);
+    assert.ok(analytics.overallPortfolioRiskScore > 0 && analytics.overallPortfolioRiskScore <= 100);
+    assert.ok(analytics.mbisHotspotCount >= 2, 'Sham Shui Po (repeat/spalling) & Hung Hom (999) must flag MBIS');
+
+    const ssp = analytics.districtProfiles.find((d) => d.district === 'Sham Shui Po');
+    const hh = analytics.districtProfiles.find((d) => d.district === 'Hung Hom');
+    assert.ok(ssp && ssp.ticketCount === 2 && ssp.mandatoryMbisFlag === true);
+    assert.ok(hh && hh.critical999Count === 1 && hh.riskTier === 'CRITICAL_WATCH');
+    // Sorted descending by riskScore
+    for (let i = 1; i < analytics.districtProfiles.length; i++) {
+      assert.ok(analytics.districtProfiles[i - 1].riskScore >= analytics.districtProfiles[i].riskScore);
+    }
+
+    const proj = analytics.portfolioProjection;
+    assert.equal(proj.portfolioEstates, 50);
+    assert.equal(proj.annualPortfolioCallsProjected, 10800);
+    assert.equal(
+      proj.annualTotalCostAvoidanceHkd,
+      proj.annualCallCenterSavingsHkd + proj.annualLitigationAndEscalationAvoidedHkd
+    );
+    assert.ok(proj.annualTotalCostAvoidanceHkd > 5_000_000);
+    assert.ok(proj.annualAgentHoursSaved > 1000);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('18. RFC-4180 CSV Compliance Audit Ledger Export neutralizes OWASP formula-injection payloads (=, +, -, @)', async () => {
+  // Unit assertions on sanitizeCsvCell
+  assert.equal(sanitizeCsvCell('=CMD|\' /C calc\'!A0'), "'=CMD|' /C calc'!A0");
+  assert.equal(sanitizeCsvCell('+2+3*cmd'), "'+2+3*cmd");
+  assert.equal(sanitizeCsvCell('-1+1'), "'-1+1");
+  assert.equal(sanitizeCsvCell('@SUM(1+1)'), "'@SUM(1+1)");
+  assert.equal(sanitizeCsvCell('  =HYPERLINK("http://evil")'), '"\'  =HYPERLINK(""http://evil"")"');
+  assert.equal(sanitizeCsvCell('\t=1+1'), "'\t=1+1");
+  assert.equal(sanitizeCsvCell('\r=1+1'), '"\'\r=1+1"');
+  assert.equal(sanitizeCsvCell(-42), "'-42");
+  assert.equal(sanitizeCsvCell('hello, "world"'), '"hello, ""world"""');
+
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // Submit adversarial formula-injection payloads prefixed with =, +, -, @
+    const adversarialUtterances = [
+      '=CMD|\' /C calc\'!A0 深水埗六樓B室石屎爆開',
+      '+2+3*cmd|\' /C calc\'!A0 旺角十二樓三號水喉爆裂',
+      '-2+3 紅磡3樓防煙門阻塞',
+      '@SUM(1+1) 觀塘走廊壞燈扶手甩咗',
+    ];
+    for (let i = 0; i < adversarialUtterances.length; i++) {
+      const r = await fetch(`${base}/api/simulate-turn`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          callSid: `CA-CSV-INJ-${i}`,
+          utterance: adversarialUtterances[i],
+        }),
+      });
+      assert.equal(r.status, 200);
+    }
+
+    const csvRes = await fetch(`${base}/api/ledger/export.csv`);
+    assert.equal(csvRes.status, 200);
+    assert.match(csvRes.headers.get('content-type') || '', /text\/csv/);
+    assert.match(csvRes.headers.get('content-disposition') || '', /civicvoice-hk-audit-ledger\.csv/);
+    assert.equal(csvRes.headers.get('x-content-type-options'), 'nosniff');
+
+    const csvText = await csvRes.text();
+    const rows = parseRfc4180Csv(csvText);
+    assert.deepEqual(rows[0], [...CSV_AUDIT_HEADERS]);
+    assert.ok(rows.length >= 6, 'Header + seed + 4 adversarial ledger rows expected');
+
+    const transcriptIdx = CSV_AUDIT_HEADERS.indexOf('transcript');
+    const chainVerifiedIdx = CSV_AUDIT_HEADERS.indexOf('chain_verified');
+    const dataRows = rows.slice(1);
+
+    // Every single cell across the entire CSV must be free of raw un-neutralized =, +, -, @, \t, \r prefixes!
+    for (const r of dataRows) {
+      assert.equal(r.length, CSV_AUDIT_HEADERS.length);
+      assert.equal(r[chainVerifiedIdx], 'true');
+      for (const cell of r) {
+        assert.ok(
+          !/^[\s]*[=+\-@]|^[\t\r]/.test(cell),
+          `Formula-injection prefix leaked into CSV cell: ${JSON.stringify(cell)}`
+        );
+      }
+    }
+
+    // Confirm all 4 injected transcripts appear safely neutralized with leading apostrophe
+    const transcripts = dataRows.map((r) => r[transcriptIdx]);
+    assert.ok(transcripts.some((t) => t.startsWith("'=CMD")));
+    assert.ok(transcripts.some((t) => t.startsWith("'+2+3*cmd")));
+    assert.ok(transcripts.some((t) => t.startsWith("'-2+3")));
+    assert.ok(transcripts.some((t) => t.startsWith("'@SUM(1+1)")));
   } finally {
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));

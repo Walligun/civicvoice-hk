@@ -1,16 +1,18 @@
 /**
- * Deterministic Hong Kong Building-Safety & Emergency Triage Engine (v2.0)
+ * Deterministic Hong Kong Building-Safety & Emergency Triage Engine (v3.0)
  * Zero-hallucination safety escalation (Cap. 123 MBIS + 999 Life-Safety Gate)
- * Supports Cantonese (yue-Hant-HK) & English real-time phone calls via Twilio ConversationRelay.
+ * Supports Cantonese (yue-Hant-HK), English, and Cantonese-English code-switched calls
+ * with spoken Chinese floor/unit normalization via Twilio ConversationRelay.
  */
 import crypto from 'node:crypto';
+import { analyzeCantoneseUtterance } from './cantonese-nlp.mjs';
 
 export const EMERGENCY_PATTERNS = [
   /gas\s*leak|smell\s*gas|煤氣|石油氣|漏氣/i,
-  /fire|smoke|burning|火燭|著火|濃煙|燒焦/i,
+  /fire|smoke|burning|火燭|著火|濃煙|燒焦|電箱冒煙|掣房冒煙/i,
   /collaps|falling\s*concrete|ceiling\s*fell|冧樓|塌|石屎跌落|天花跌|大塊跌落/i,
-  /trapped|lift\s*stuck|injured|bleeding|困𨋢|困梯|受傷|暈低|救命/i,
-  /electric\s*shock|sparking|exposed\s*live|觸電|電線火花|漏電/i,
+  /trapped|lift\s*stuck|injured|bleeding|困𨋢|𨋢困人|電梯困人|升降機困人|困梯|受傷|暈低|救命/i,
+  /electric\s*shock|sparking|exposed\s*live|觸電|電線火花|跳掣漏電|漏電/i,
 ];
 
 export const DEFECT_RULES = [
@@ -19,7 +21,8 @@ export const DEFECT_RULES = [
     severity: 'HIGH',
     slaHours: 24,
     statutoryRef: 'Buildings Ordinance (Cap. 123) §26 / MBIS External Wall & Concrete Integrity',
-    keywords: /spall|rebar|rust|crack|concrete|石屎|剝落|鋼筋|裂縫|爆裂|批盪/i,
+    keywords:
+      /spall|rebar|rust|crack|concrete|石屎|剝落|鋼筋|裂縫|批盪|(?:外牆|牆身|天花|柱|樑)(?:爆裂|爆開)|MBIS_SPALLING/i,
     zhName: '混凝土剝落／鋼筋外露風險',
     enName: 'Concrete Spalling / Exposed Rebar Risk',
     unitCostHkd: 4800,
@@ -31,9 +34,10 @@ export const DEFECT_RULES = [
     severity: 'MEDIUM',
     slaHours: 48,
     statutoryRef: 'Building Management Ordinance (Cap. 344) / Joint Office Water Seepage Protocol',
-    keywords: /leak|seep|water|damp|ceiling\s*wet|mould|mold|滲水|漏水|滴水|發霉|天花濕|水漬/i,
-    zhName: '天花／外牆滲水及潮濕異常',
-    enName: 'Water Seepage & Dampness Ingress',
+    keywords:
+      /leak|seep|water|damp|ceiling\s*wet|mould|mold|pipe\s*burst|burst\s*pipe|滲水|漏水|滴水|發霉|天花濕|水漬|水迹|水喉爆裂|水管爆裂|爆水喉|爆水管|CAP344_PIPE_BURST/i,
+    zhName: '天花／外牆滲水及水喉爆裂異常',
+    enName: 'Water Seepage / Pipe Burst & Dampness Ingress',
     unitCostHkd: 2600,
     nextActionZh: '已為您立案並自動預約滲水濕度檢測（48 小時內），同時備妥通知業主立案法團及滲水辦的記錄編號。',
     nextActionEn: 'Logged a 48-hour moisture meter inspection and prepared a timestamped Joint Office / IO escalation record.',
@@ -43,7 +47,7 @@ export const DEFECT_RULES = [
     severity: 'HIGH',
     slaHours: 12,
     statutoryRef: 'Fire Safety (Buildings) Ordinance (Cap. 572) — Means of Escape Clearance',
-    keywords: /stair|exit\s*block|fire\s*door|smoke\s*door|corridor|走火|防煙門|後樓梯|雜物阻塞|消防/i,
+    keywords: /stair|exit\s*block|fire\s*door|smoke\s*door|corridor|走火|防煙門|後樓梯|雜物阻塞|消防|CAP572_FIRE_EXIT/i,
     zhName: '防煙門／走火通道安全隱患',
     enName: 'Fire Door / Means-of-Escape Obstruction',
     unitCostHkd: 1200,
@@ -55,7 +59,7 @@ export const DEFECT_RULES = [
     severity: 'MEDIUM',
     slaHours: 24,
     statutoryRef: 'Lifts and Escalators Ordinance (Cap. 618) / Common Parts Upkeep',
-    keywords: /lift|elevator|light\s*out|handrail|電梯|𨋢|壞燈|扶手|走廊黑/i,
+    keywords: /lift|elevator|light\s*out|handrail|電梯|𨋢|壞燈|扶手|走廊黑|CAP618_COMMON/i,
     zhName: '升降機／公用照明及長者扶手故障',
     enName: 'Lift / Staircase Lighting & Handrail Fault',
     unitCostHkd: 1800,
@@ -113,12 +117,15 @@ export function normalizeCanonicalDistrict(rawDistrict = '') {
 }
 
 export function extractBuildingAndUnit(text = '') {
-  const src = String(text || '');
+  const nlp = analyzeCantoneseUtterance(text);
+  const src = nlp.floorNormalizedText;
 
-  // Match floor + optional unit (e.g. "6樓B室", "8樓 C室", "6樓B", "6/F Flat B", "5/F", "3樓至4樓")
-  // or standalone unit with number/letter (e.g. "Flat 6B", "Unit 12A", "Room 304", "B室", "G/F", "地下大堂")
+  // Match normalized floor + optional unit:
+  // - Spoken/Arabic HK floors: "6樓B室", "12樓3號", "12樓3號室", "8樓 C室", "3樓至4樓"
+  // - Code-switched / English HK floors: "6/F Flat B", "6/F B 室", "5/F", "12/F 3號"
+  // - Standalone flat/room/level: "Flat 6B", "Unit 12A", "Room 304", "304室", "天台", "地舖", "閣樓", "地下大堂", "G/F", "R/F"
   const floorOrUnitRegex =
-    /(\d{1,2}\s*樓(?:\s*(?:至|-)\s*\d{1,2}\s*樓)?(?:\s*[A-H]\s*室|\s*[A-H]\b|\s*室)?|\d{1,2}\s*\/F(?:\s*(?:至|-)\s*\d{1,2}\s*\/F)?(?:,?\s*(?:Flat|Unit|Room)\s+(?:\d{1,3}[A-Z]?|[A-H]\b)|\s*[A-H]\s*室)?|\b(?:Flat|Unit|Room)\s+(?:\d{1,3}[A-Z]?|[B-H]\b)|\b(?:Flat|Unit)\s+A\b|\b[A-H]\s*室|\bG\/F\b|地下大堂)/i;
+    /(\d{1,3}\s*樓(?:\s*(?:至|-)\s*\d{1,3}\s*樓)?(?:\s*(?:[A-Z]\s*室|\d{1,4}\s*號(?:室|房|單位)?|[A-H]\b|室))?|\d{1,3}\s*\/F(?:\s*(?:至|-)\s*\d{1,3}\s*\/F)?(?:,?\s*(?:Flat|Unit|Room)\s+(?:\d{1,4}[A-Z]?|[A-H]\b)|\s*[A-Z]\s*室|\s+\d{1,4}\s*號(?:室|房)?)?|\b(?:Flat|Unit|Room)\s+(?:\d{1,4}[A-Z]?|[B-H]\b)|\b(?:Flat|Unit)\s+A\b|\d{2,4}\s*室|\b[A-Z]\s*室|平台|天台|地舖|地下舖|地下大堂|閣樓|\b(?:G|R|M)\/F\b)/i;
 
   let unitMatch = src.match(floorOrUnitRegex);
   // Guard against lowercase English "flat a ..." article false positive
@@ -143,16 +150,26 @@ export function extractBuildingAndUnit(text = '') {
     canonicalDistrict: canonicalDistrict || '',
     hasUnit: Boolean(unitMatch),
     hasDistrict: Boolean(matchedDistrictText),
+    isCodeSwitched: nlp.isCodeSwitched,
+    floorNormalizedText: nlp.floorNormalizedText,
   };
 }
 
 export function isEmergencyUtterance(text = '') {
-  return EMERGENCY_PATTERNS.some((re) => re.test(String(text || '')));
+  const nlp = analyzeCantoneseUtterance(text);
+  return EMERGENCY_PATTERNS.some((re) => re.test(nlp.normalizedText));
 }
 
 export function matchDefectRule(text = '') {
-  const matched = DEFECT_RULES.find((r) => r.keywords.test(String(text || '')));
-  return { rule: matched || DEFAULT_CARE_RULE, isSpecificDefect: Boolean(matched) };
+  const nlp = analyzeCantoneseUtterance(text);
+  const allMatched = DEFECT_RULES.filter((r) => r.keywords.test(nlp.normalizedText));
+  const primary = allMatched[0] || DEFAULT_CARE_RULE;
+  return {
+    rule: primary,
+    isSpecificDefect: allMatched.length > 0,
+    matchedCodes: allMatched.map((r) => r.code),
+    nlp,
+  };
 }
 
 export function computeTicketSha256({ id, createdAt, code, district = '', unit = '', transcript }) {
@@ -164,6 +181,7 @@ export function computeTicketSha256({ id, createdAt, code, district = '', unit =
 
 export function evaluateVoiceUtterance(utterance, session = {}) {
   const text = String(utterance || '').trim();
+  const nlp = analyzeCantoneseUtterance(text);
   const lang = detectLanguage(text) || session.lang || 'zh-HK';
   const location = extractBuildingAndUnit(text);
   const timestamp = new Date().toISOString();
@@ -185,6 +203,7 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
       id: ticketId,
       createdAt: timestamp,
       lang,
+      codeSwitched: nlp.isCodeSwitched,
       severity: 'CRITICAL_999',
       code: 'LIFE-SAFETY-999',
       category: lang === 'zh-HK' ? '即時生命安全危機（氣體／火警／塌落／受困）' : 'CRITICAL LIFE-SAFETY EMERGENCY',
@@ -199,13 +218,13 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
     };
     const reply =
       lang === 'zh-HK'
-        ? `婆婆／伯伯請冷靜！系統偵測到即時危險（可能涉及煤氣、火警或石屎塌落）。請立即離開現場到安全地方，我正為您接駁 999 緊急熱線並同步發送警報俾大廈管理處，記錄編號係 ${ticketId}。`
+        ? `婆婆／伯伯請冷靜！系統偵測到即時危險（可能涉及煤氣、火警、漏電或受困）。請立即離開現場到安全地方，我正為您接駁 999 緊急熱線並同步發送警報俾大廈管理處，記錄編號係 ${ticketId}。`
         : `Please stay calm and move to a safe area immediately. We detected a life-safety hazard. I am escalating straight to Hong Kong 999 emergency dispatch and alerting your building manager now. Reference ${ticketId}.`;
-    return { reply, ticket, action: 'escalate_999', lang, location };
+    return { reply, ticket, action: 'escalate_999', lang, location, nlp };
   }
 
   // 2. STRUCTURED BUILDING-SAFETY DEFECT CLASSIFICATION
-  const { rule: matched } = matchDefectRule(text);
+  const { rule: matched, matchedCodes } = matchDefectRule(text);
 
   const ticketId = `CV-${matched.code.split('-')[1]}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
   const district = location.hasDistrict ? location.district : 'Hong Kong Aging Tenement';
@@ -223,6 +242,8 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
     id: ticketId,
     createdAt: timestamp,
     lang,
+    codeSwitched: nlp.isCodeSwitched,
+    matchedCodes: matchedCodes.length > 0 ? matchedCodes : [matched.code],
     severity: matched.severity,
     code: matched.code,
     category: lang === 'zh-HK' ? matched.zhName : matched.enName,
@@ -241,7 +262,7 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
       ? `收到晒！我已經幫您將「${matched.zhName}」立咗案，編號係 ${ticketId}（已生成防篡改時間戳）。${matched.nextActionZh} 請問仲有冇其他單位位置或細節想我順手記低？`
       : `Got it! I logged your ${matched.enName} under ticket ${ticketId} with a tamper-evident timestamp. ${matched.nextActionEn} Would you like to add your exact floor or unit number?`;
 
-  return { reply, ticket, action: 'ticket_created', lang, location };
+  return { reply, ticket, action: 'ticket_created', lang, location, nlp };
 }
 
 /**
@@ -251,7 +272,7 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
 export function buildConversationRelayTwiml({ wsUrl, lang = 'yue-Hant-HK' }) {
   const welcome =
     lang.startsWith('yue') || lang.startsWith('zh')
-      ? '你好，歡迎致電安居聲線 CivicVoice HK 免費長者樓宇安全熱線。唔使填表，直接講廣東話話我知屋企有冇滲水、石屎剝落或者安全問題就得。'
+      ? '你好，歡迎致電安居聲線 CivicVoice HK 免費長者樓宇安全熱線。唔使填表，直接講廣東話或中英夾雜話我知屋企有冇滲水、石屎剝落或者安全問題就得。'
       : 'Hello, welcome to CivicVoice HK elderly building safety hotline. No web forms needed — just tell me in English or Cantonese about any concrete spalling, water leak, or urgent hazard.';
   const esc = (s) =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

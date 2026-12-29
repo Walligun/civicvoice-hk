@@ -3,23 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CivicVoice HK v2.0 — Twilio ConversationRelay Elderly Building-Safety Mission Control</title>
+<title>CivicVoice HK v3.0 — Twilio ConversationRelay Elderly Building-Safety Mission Control</title>
 <style>
   :root { --bg: #070b14; --panel: #0f172a; --card: #182338; --line: #293856; --ink: #f8fafc; --muted: #94a3b8; --red: #ef4444; --green: #10b981; --cyan: #22d3ee; --amber: #f59e0b; --purple: #a78bfa; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 48px; }
   header { background: linear-gradient(125deg, #090f1f 0%, #7f1d1d 52%, #172554 100%); padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,.14); }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
   .hrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   h1 { font-size: 1.32rem; font-weight: 800; letter-spacing: -.2px; }
   .sub { font-size: .82rem; color: rgba(255,255,255,.85); margin-top: 3px; }
   .pill { font-size: .72rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.26); }
   .pill.live { background: rgba(16,185,129,.22); border-color: #34d399; color: #a7f3d0; }
   .pill.fallback { background: rgba(245,158,11,.22); border-color: #fbbf24; color: #fde68a; }
+  .pill.danger { background: rgba(239,68,68,.24); border-color: #f87171; color: #fecaca; }
   .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 15px; }
   @media (max-width: 960px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
   .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-  .kpi-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .kpi-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
   .kpi-val { font-size: 1.28rem; font-weight: 800; margin-top: 4px; color: #f8fafc; }
   .kpi-sub { font-size: .73rem; color: #93c5fd; margin-top: 2px; }
   .grid { display: grid; grid-template-columns: .98fr 1.22fr; gap: 16px; margin-top: 16px; }
@@ -32,7 +33,7 @@
   .fsm-step.active { background: rgba(34,211,238,.18); color: #67e8f9; border-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,.22); }
   .fsm-step.sos.active { background: rgba(239,68,68,.28); color: #fecaca; border-color: #ef4444; box-shadow: 0 0 12px rgba(239,68,68,.4); }
   .fsm-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: .72rem; color: #94a3b8; margin-top: 7px; font-family: ui-monospace, monospace; }
-  .phone-screen { background: #050811; border: 2px solid var(--line); border-radius: 16px; padding: 14px; min-height: 255px; display: flex; flex-direction: column; gap: 9px; max-height: 320px; overflow-y: auto; }
+  .phone-screen { background: #050811; border: 2px solid var(--line); border-radius: 16px; padding: 14px; min-height: 235px; display: flex; flex-direction: column; gap: 9px; max-height: 300px; overflow-y: auto; }
   .msg { padding: 9px 12px; border-radius: 11px; font-size: .84rem; line-height: 1.52; max-width: 93%; }
   .msg.caller { align-self: flex-end; background: #1d4ed8; color: #fff; }
   .msg.agent { align-self: flex-start; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
@@ -45,23 +46,49 @@
   .btn-amber { background: rgba(245,158,11,.18); color: #fde68a; border: 1px solid #f59e0b; padding: 8px 11px; border-radius: 9px; font-size: .78rem; font-weight: 800; cursor: pointer; }
   .btn-ghost { background: var(--card); color: #e2e8f0; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; font-size: .76rem; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
   .btn-ghost:hover { border-color: #38bdf8; }
+  .btn-csv { border-color: #10b981; color: #6ee7b7; background: rgba(16,185,129,.12); }
+  .btn-csv:hover { border-color: #34d399; background: rgba(16,185,129,.22); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
   .ticket { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 11px; padding: 12px 14px; margin-bottom: 10px; font-size: .81rem; }
   .ticket.CRITICAL_999 { border-left-color: var(--red); background: rgba(127,29,29,.26); }
   .ticket.HIGH { border-left-color: var(--amber); }
   .dispatch-box { margin-top: 7px; padding: 8px 10px; background: rgba(15,23,42,.72); border: 1px solid #283652; border-radius: 8px; font-size: .76rem; color: #cbd5e1; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .7rem; color: #94a3b8; margin-top: 5px; word-break: break-all; }
+  .sms-card { margin-top: 11px; background: linear-gradient(155deg, #071326 0%, #0b1b2b 100%); border: 1px solid #1e4b5f; border-left: 4px solid var(--green); border-radius: 11px; padding: 11px 12px; }
+  .sms-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+  .sms-bubble { background: rgba(15,23,42,.86); border: 1px solid #263954; border-radius: 8px; padding: 8px 10px; font-size: .76rem; line-height: 1.48; color: #e2e8f0; margin-top: 6px; }
+  .sms-bubble.en { border-left: 3px solid var(--cyan); color: #cbd5e1; }
+  .sms-bubble.zh { border-left: 3px solid var(--green); }
+  .sms-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: .7rem; color: #93c5fd; font-family: ui-monospace, monospace; margin-bottom: 4px; }
+  .watchdog-panel { background: #071022; border: 1px solid #293d61; border-radius: 11px; padding: 12px; margin-bottom: 12px; }
+  .watchdog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .proj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  @media (max-width: 640px) { .proj-grid { grid-template-columns: 1fr; } }
+  .proj-box { background: rgba(24,35,56,.8); border: 1px solid #253654; border-radius: 8px; padding: 7px 9px; }
+  .proj-k { font-size: .66rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: .4px; }
+  .proj-v { font-size: .92rem; font-weight: 800; color: #67e8f9; margin-top: 2px; }
+  .proj-s { font-size: .67rem; color: #94a3b8; margin-top: 1px; }
+  .risk-item { background: rgba(15,23,42,.85); border: 1px solid #24344f; border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: .75rem; }
+  .risk-bar-track { height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; margin: 5px 0; }
+  .risk-bar-fill { height: 100%; border-radius: 999px; transition: width .25s ease; }
+  .tier-badge { font-size: .65rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid transparent; }
+  .tier-CRITICAL_WATCH { background: rgba(239,68,68,.22); color: #fecaca; border-color: #ef4444; }
+  .tier-MANDATORY_MBIS { background: rgba(245,158,11,.22); color: #fde68a; border-color: #f59e0b; }
+  .tier-ELEVATED { background: rgba(34,211,238,.18); color: #a5f3fc; border-color: #22d3ee; }
+  .tier-LOW { background: rgba(16,185,129,.18); color: #a7f3d0; border-color: #10b981; }
+  .tag-cs { font-size: .66rem; padding: 2px 6px; border-radius: 5px; background: rgba(167,139,250,.18); border: 1px solid #a78bfa; color: #ddd6fe; font-weight: 700; }
 </style>
 </head>
 <body>
 <header>
   <div class="wrap hrow">
     <div>
-      <h1>📞 CivicVoice HK v2.0 — Elderly Building-Safety Voice AI &amp; Statutory Dispatch</h1>
-      <div class="sub">Twilio Voice AI Hackathon (Track 1 · US$30,000) · Live Native <code>&lt;ConversationRelay&gt;</code> WebSocket + Multi-Turn FSM + Cap. 123 Audit Chain</div>
+      <h1>📞 CivicVoice HK v3.0 — Elderly Building-Safety Voice AI &amp; Statutory Dispatch</h1>
+      <div class="sub">Twilio Voice AI Hackathon (Track 1 · US$30,000) · Live <code>&lt;ConversationRelay&gt;</code> WS + Twilio HMAC-SHA1 Guard + Cantonese-EN Code-Switch NLP + Cap. 123 MBIS Watchdog</div>
     </div>
     <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
       <span id="wsBadge" class="pill">🔌 Connecting /ws...</span>
+      <span id="sigBadge" class="pill" title="Twilio X-Twilio-Signature HMAC-SHA1 verification status on /twiml">🛡️ Twilio HMAC-SHA1: Checking...</span>
       <span class="pill">TwiML: POST /twiml</span>
       <span class="pill">Cap. 123 / 344 / 572 / 618</span>
     </div>
@@ -72,7 +99,7 @@
   <!-- Enterprise Property-Management ROI KPI Strip -->
   <section class="kpi-strip" aria-label="Enterprise ROI KPIs">
     <div class="kpi">
-      <div class="kpi-label"><span>🤖 Autonomous Resolution</span><span>FSM v2.0</span></div>
+      <div class="kpi-label"><span>🤖 Autonomous Resolution</span><span>FSM v3.0</span></div>
       <div class="kpi-val" id="kpiAutoRate">100%</div>
       <div class="kpi-sub" id="kpiAutoSub">Multi-turn slot-fill + contractor dispatch</div>
     </div>
@@ -89,7 +116,10 @@
     <div class="kpi">
       <div class="kpi-label">
         <span>🔐 SHA-256 Audit Ledger</span>
-        <button class="btn-ghost" style="padding:2px 7px;font-size:.68rem" onclick="verifyChainNow()">Verify</button>
+        <span style="display:flex;gap:4px">
+          <button class="btn-ghost" style="padding:2px 7px;font-size:.68rem" onclick="verifyChainNow()">Verify</button>
+          <a class="btn-ghost btn-csv" style="padding:2px 7px;font-size:.68rem" href="/api/ledger/export.csv" download="civicvoice-hk-audit-ledger.csv" title="Download OWASP Formula-Injection-Safe RFC-4180 CSV Audit Ledger">⬇ CSV</a>
+        </span>
       </div>
       <div class="kpi-val" id="kpiLedger" style="color:#34d399">VERIFIED ✓</div>
       <div class="kpi-sub" id="kpiLedgerSub">Block #1 · Tamper-evident hash chain</div>
@@ -97,7 +127,7 @@
   </section>
 
   <div class="grid">
-    <!-- Left: Live Real-WebSocket Multi-Turn Phone Simulator -->
+    <!-- Left: Live Real-WebSocket Multi-Turn Phone Simulator + Bilingual SMS Receipt -->
     <section class="card">
       <h2>
         <span>📱 Live Phone Simulator (Twilio ConversationRelay WS)</span>
@@ -128,23 +158,25 @@
       </div>
 
       <div class="phone-screen" id="chat">
-        <div class="msg agent">你好，歡迎致電安居聲線 CivicVoice HK 免費長者樓宇安全熱線！唔使填表，直接講廣東話或英文話我知屋企有冇滲水、石屎剝落或者安全問題（如果漏講地址，我會一步步溫柔問返您）。</div>
+        <div class="msg agent">你好，歡迎致電安居聲線 CivicVoice HK v3.0 免費長者樓宇安全熱線！唔使填表，直接講廣東話、英文或中英夾雜（例如「深水埗六樓B室石屎爆開」），如漏講地址我會一步步溫柔問返您。</div>
       </div>
 
       <div class="row">
-        <input id="inp" type="text" placeholder="Speak or type multi-turn Cantonese / English utterance...">
+        <input id="inp" type="text" placeholder="Speak or type multi-turn Cantonese / English / code-switched utterance...">
         <button class="btn" onclick="sendTurn()">Send Turn</button>
         <button class="btn-amber" onclick="simulateBargeIn()" title="Send Twilio ConversationRelay {type:'interrupt'} barge-in frame">⚡ Simulate Barge-In Interrupt</button>
       </div>
 
-      <div style="margin-top:9px;font-size:.73rem;color:#94a3b8;font-weight:700">🎯 Multi-Turn Elderly Slot-Filling &amp; Statutory Scenarios:</div>
+      <div style="margin-top:9px;font-size:.73rem;color:#94a3b8;font-weight:700">🎯 Multi-Turn Elderly Slot-Filling, Code-Switch NLP &amp; Statutory Scenarios:</div>
       <div class="chips">
         <button class="btn-ghost" style="border-color:#38bdf8" onclick="preset('姑娘你好，我屋企廚房天花石屎剝落見埋生鏽鋼筋，但係我好緊張唔記得講地址！')">👵 Turn 1 (No Address): 石屎剝落漏講地址</button>
         <button class="btn-ghost" style="border-color:#a78bfa" onclick="preset('Hello, grandson speaking in English now — our flat is Sham Shui Po, 6/F Flat B.')">📍 Turn 2 (Switch EN + Fill Slot): Sham Shui Po 6/F Flat B</button>
-        <button class="btn-ghost" onclick="preset('我住旺角8樓C室，天花滲水仲發晒霉，樓上又唔肯開門！')">💧 旺角8樓C室滲水 (1-Turn)</button>
-        <button class="btn-ghost" onclick="preset('My flat in Wan Chai 5/F has concrete spalling with rusty rebar on the balcony soffit.')">🧱 Wan Chai 5/F Spalling (EN)</button>
-        <button class="btn-ghost" onclick="preset('紅磡後樓梯防煙門壞咗仲堆滿雜物，長者走火好危險！')">🚪 紅磡防煙門阻塞</button>
-        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！深水埗廚房聞到好大陣煤氣漏氣味，頭好暈！')">🚨 Test 999 Gate: Gas Leak!</button>
+        <button class="btn-ghost" style="border-color:#c084fc" onclick="preset('深水埗 6/F B 室 ceiling water seepage 見到 rusty rebar')">🗣️ Code-Switch 粵+EN: 6/F B 室 Seepage + Rebar</button>
+        <button class="btn-ghost" style="border-color:#34d399" onclick="preset('觀塘六樓B室天花石屎爆開，好驚跌落嚟！')">🧱 Spoken Floor: 觀塘六樓B室石屎爆開</button>
+        <button class="btn-ghost" onclick="preset('旺角十二樓三號水喉爆裂，成屋滲水呀！')">💧 Spoken Floor: 旺角十二樓三號水喉爆裂</button>
+        <button class="btn-ghost" onclick="preset('紅磡後樓梯防煙門壞咗仲堆滿雜物，長者走火好危險！')">🚪 紅磡防煙門阻塞 (Cap. 572)</button>
+        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！紅磡十二樓三號𨋢困人，阿婆唔舒服！')">🚨 999 Slang Gate: 𨋢困人!</button>
+        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！深水埗廚房聞到好大陣煤氣漏氣味，頭好暈！')">🚨 999 Gate: Gas Leak!</button>
       </div>
 
       <div style="margin-top:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#050811;border:1px solid var(--line);border-radius:10px;padding:9px 12px">
@@ -156,6 +188,19 @@
         </div>
       </div>
 
+      <!-- Bilingual Resident & Property-Manager SMS Dispatch Receipt Card (v3.0) -->
+      <section class="sms-card" id="smsReceiptCard" aria-label="Bilingual Resident SMS Dispatch Receipt">
+        <div class="sms-head">
+          <div style="font-size:.79rem;font-weight:800;color:#6ee7b7">📩 Bilingual Resident &amp; PM SMS Dispatch Receipt</div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span id="smsModeBadge" class="pill" style="font-size:.66rem;padding:2px 8px">Standby</span>
+            <button id="smsDispatchBtn" class="btn-ghost" style="padding:3px 9px;font-size:.71rem;border-color:#10b981;color:#6ee7b7" onclick="triggerSelectedSms()">📤 Send / Preview SMS</button>
+          </div>
+        </div>
+        <div id="smsReceiptBody" style="font-size:.75rem;color:#94a3b8">Confirm a dispatch or select a ticket to inspect the Bilingual (Traditional Chinese + English) SMS/WhatsApp receipt with SHA-256 ledger proof.</div>
+        <div id="smsDeliveryStatus" style="margin-top:6px;font-size:.71rem;color:#67e8f9;font-family:ui-monospace,monospace"></div>
+      </section>
+
       <div style="margin-top:10px;background:#04070f;border:1px solid var(--line);border-radius:10px;padding:9px 12px">
         <div style="font-size:.71rem;font-weight:800;color:#67e8f9;margin-bottom:4px;display:flex;justify-content:space-between">
           <span>🔌 LIVE TWILIO &lt;ConversationRelay&gt; RFC 6455 WIRE INSPECTOR</span>
@@ -165,11 +210,14 @@
       </div>
     </section>
 
-    <!-- Right: Live HK District Map, Auto-Dispatched Crews & Cap. 123 Notice Exporter -->
+    <!-- Right: Live HK District Map, Estate Risk MBIS Watchdog & Contractor Dispatch Ledger -->
     <section class="card">
       <h2>
         <span>🗺️ Hong Kong 18-District Safety Map &amp; Contractor Dispatch Ledger</span>
-        <button class="btn-ghost" onclick="loadTickets()">↻ Refresh</button>
+        <span style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="btn-ghost btn-csv" href="/api/ledger/export.csv" download="civicvoice-hk-audit-ledger.csv" title="Download RFC-4180 OWASP Formula-Injection-Safe Audit Ledger CSV">⬇ Export Audit Ledger CSV</a>
+          <button class="btn-ghost" onclick="loadTickets()">↻ Refresh</button>
+        </span>
       </h2>
       <svg id="hkMap" viewBox="0 0 540 185" style="width:100%;border-radius:10px;border:1px solid var(--line);background:#071224;margin-bottom:12px">
         <path d="M25,35 L180,22 L330,28 L490,48 L475,92 L355,98 L255,108 L155,102 L45,88 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
@@ -185,6 +233,40 @@
         <text x="348" y="152" font-size="8" fill="#64748b">North Point 北角</text>
         <g id="mapPins"></g>
       </svg>
+
+      <!-- Estate Risk & Cap. 123 MBIS Watchdog Panel (v3.0) -->
+      <section class="watchdog-panel" id="estateRiskPanel" aria-label="Estate Risk and Cap. 123 MBIS Watchdog">
+        <div class="watchdog-head">
+          <div>
+            <div style="font-size:.82rem;font-weight:800;color:#fbbf24">🏢 Estate Risk &amp; Cap. 123 MBIS Watchdog</div>
+            <div style="font-size:.69rem;color:#94a3b8">Live district defect clustering + 50-estate annual property-mgmt ROI projection</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span id="riskScoreBadge" class="pill fallback" style="font-size:.69rem;padding:2px 8px">Portfolio Risk: --/100</span>
+            <span id="mbisCountBadge" class="pill danger" style="font-size:.69rem;padding:2px 8px">MBIS Hotspots: 0</span>
+            <button class="btn-ghost" style="padding:3px 8px;font-size:.7rem" onclick="refreshEstateRisk()">↻ Scan</button>
+          </div>
+        </div>
+        <div class="proj-grid">
+          <div class="proj-box">
+            <div class="proj-k">50-Estate Annual Calls</div>
+            <div class="proj-v" id="projCalls">--</div>
+            <div class="proj-s">18 elderly calls/estate/mo</div>
+          </div>
+          <div class="proj-box">
+            <div class="proj-k">Annual Cost Avoidance</div>
+            <div class="proj-v" id="projSavings" style="color:#34d399">--</div>
+            <div class="proj-s" id="projSavingsBreak">Hotline + avoided liability</div>
+          </div>
+          <div class="proj-box">
+            <div class="proj-k">Agent Hours Saved / Yr</div>
+            <div class="proj-v" id="projHours" style="color:#c4b5fd">--</div>
+            <div class="proj-s">Zero-form Cantonese/EN triage</div>
+          </div>
+        </div>
+        <div id="estateRiskList"></div>
+      </section>
+
       <div id="tickets"></div>
     </section>
   </div>
@@ -195,6 +277,8 @@ let ws = null;
 let wsReady = false;
 let currentCallSid = makeCallSid();
 let lastSpokenReply = '';
+let selectedSmsTicketId = null;
+const ticketsById = new Map();
 let localSession = {
   state: 'GREETING',
   turnCount: 0,
@@ -214,6 +298,140 @@ function escHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function updateSecurityBadge(mode) {
+  const el = document.getElementById('sigBadge');
+  if (!el) return;
+  if (mode === 'enforced_hmac_sha1') {
+    el.textContent = '🛡️ Twilio HMAC-SHA1: ENFORCED';
+    el.className = 'pill live';
+    el.title = 'TWILIO_AUTH_TOKEN configured: /twiml enforces constant-time X-Twilio-Signature HMAC-SHA1 verification (HTTP 403 on tamper/missing).';
+  } else {
+    el.textContent = '🔓 Twilio HMAC-SHA1: DEMO BYPASS';
+    el.className = 'pill fallback';
+    el.title = 'Local demo mode: set TWILIO_AUTH_TOKEN to enforce X-Twilio-Signature HMAC-SHA1 verification (HTTP 403 on tamper/missing).';
+  }
+}
+
+function renderSmsReceiptCard(receipt) {
+  const badge = document.getElementById('smsModeBadge');
+  const body = document.getElementById('smsReceiptBody');
+  const statusEl = document.getElementById('smsDeliveryStatus');
+  if (!body || !badge) return;
+  if (!receipt) {
+    badge.textContent = 'Awaiting Dispatch';
+    badge.className = 'pill';
+    body.textContent = 'Complete district & floor confirmation to issue the Bilingual Resident & Property-Manager SMS/WhatsApp receipt.';
+    if (statusEl) statusEl.textContent = '';
+    return;
+  }
+  selectedSmsTicketId = receipt.ticketId || selectedSmsTicketId;
+  const isLive = receipt.deliveryMode === 'twilio_rest_ready';
+  badge.textContent = isLive ? 'TWILIO REST READY' : 'DRY-RUN SIMULATED';
+  badge.className = isLive ? 'pill live' : 'pill fallback';
+  body.innerHTML = `
+    <div class="sms-meta">
+      <span>ID: ${escHtml(receipt.receiptId)}</span>
+      <span>License: ${escHtml(receipt.contractorLicense)}</span>
+      <span>ETA: ${escHtml(receipt.etaMinutes)}m</span>
+      <span>Ref: ${escHtml(receipt.statutoryShortRef)}</span>
+      <span>Chain: #${escHtml(receipt.ledgerReceiptPrefix)}</span>
+    </div>
+    <div class="sms-bubble zh"><strong>[粵語住戶短訊 · Resident SMS]</strong><br>${escHtml(receipt.residentMessageZh)}</div>
+    <div class="sms-bubble en"><strong>[Property Manager SMS · EN]</strong><br>${escHtml(receipt.managerMessageEn)}</div>
+  `;
+}
+
+async function triggerSelectedSms() {
+  const statusEl = document.getElementById('smsDeliveryStatus');
+  if (!selectedSmsTicketId) {
+    if (statusEl) statusEl.textContent = 'No confirmed dispatch ticket selected yet.';
+    return;
+  }
+  try {
+    const res = await fetch(`/api/tickets/${encodeURIComponent(selectedSmsTicketId)}/send-sms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = `SMS error: ${data.error || res.status}`;
+      return;
+    }
+    if (data.smsReceipt) renderSmsReceiptCard(data.smsReceipt);
+    const mode = data.delivery?.mode || 'dry_run_simulated';
+    const to = data.delivery?.to || '+852-ELDERLY-DEMO';
+    const sidPart = data.delivery?.messageSid ? ` · SID ${data.delivery.messageSid}` : '';
+    if (statusEl) {
+      statusEl.textContent = `✓ Dispatched ${data.smsReceipt?.receiptId || ''} -> ${to} (${mode}${sidPart})`;
+    }
+    addMsg(`📩 Bilingual SMS receipt ${data.smsReceipt?.receiptId || ''} processed via ${mode} for ${data.ticketId}`, 'sys');
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `SMS request failed: ${err.message}`;
+  }
+}
+
+function renderEstateRiskPanel(analytics) {
+  if (!analytics) return;
+  const score = Number(analytics.overallPortfolioRiskScore || 0);
+  const scoreBadge = document.getElementById('riskScoreBadge');
+  const mbisBadge = document.getElementById('mbisCountBadge');
+  if (scoreBadge) {
+    scoreBadge.textContent = `Portfolio Risk: ${score}/100`;
+    scoreBadge.className = score >= 70 ? 'pill danger' : (score >= 35 ? 'pill fallback' : 'pill live');
+  }
+  if (mbisBadge) {
+    const count = Number(analytics.mbisHotspotCount || 0);
+    mbisBadge.textContent = `Cap. 123 MBIS Hotspots: ${count}`;
+    mbisBadge.className = count > 0 ? 'pill danger' : 'pill live';
+  }
+
+  const proj = analytics.portfolioProjection || {};
+  const callsEl = document.getElementById('projCalls');
+  const savEl = document.getElementById('projSavings');
+  const savBreakEl = document.getElementById('projSavingsBreak');
+  const hrsEl = document.getElementById('projHours');
+  if (callsEl) callsEl.textContent = `${Number(proj.annualPortfolioCallsProjected || 0).toLocaleString('en-US')}/yr`;
+  if (savEl) savEl.textContent = `HK$ ${Number(proj.annualTotalCostAvoidanceHkd || 0).toLocaleString('en-US')}`;
+  if (savBreakEl) {
+    savBreakEl.textContent =
+      `Hotline HK$${Number(proj.annualCallCenterSavingsHkd || 0).toLocaleString('en-US')} + Risk HK$${Number(proj.annualLitigationAndEscalationAvoidedHkd || 0).toLocaleString('en-US')}`;
+  }
+  if (hrsEl) hrsEl.textContent = `${Number(proj.annualAgentHoursSaved || 0).toLocaleString('en-US')} hrs`;
+
+  const listEl = document.getElementById('estateRiskList');
+  if (!listEl) return;
+  const profiles = Array.isArray(analytics.districtProfiles) ? analytics.districtProfiles : [];
+  if (profiles.length === 0) {
+    listEl.innerHTML = '<div style="font-size:.75rem;color:#94a3b8">No district defects analyzed yet.</div>';
+    return;
+  }
+  listEl.innerHTML = profiles.slice(0, 6).map((d) => {
+    const s = Math.max(0, Math.min(100, Number(d.riskScore || 0)));
+    const barColor = s >= 70 ? '#ef4444' : (s >= 35 ? '#f59e0b' : (s >= 18 ? '#22d3ee' : '#10b981'));
+    const tierClass = 'tier-' + escHtml(d.riskTier || 'LOW');
+    return `
+      <div class="risk-item">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <strong>${escHtml(d.district)} <span style="color:#94a3b8;font-weight:600">(${Number(d.ticketCount || 0)} cases${d.critical999Count ? ` · ${Number(d.critical999Count)} SOS` : ''})</span></strong>
+          <span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+            ${d.mandatoryMbisFlag ? '<span class="tier-badge tier-MANDATORY_MBIS">⚠️ CAP. 123 MBIS WATCH</span>' : ''}
+            <span class="tier-badge ${tierClass}">${escHtml(d.riskTier)} · ${s}/100</span>
+          </span>
+        </div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:${s}%;background:${barColor}"></div></div>
+        <div style="color:#cbd5e1;font-size:.71rem">${escHtml(d.recommendedAction)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function refreshEstateRisk() {
+  const res = await fetch('/api/analytics/estate-risk?estates=50');
+  const data = await res.json();
+  renderEstateRiskPanel(data);
 }
 
 function updateFsmUi(snap) {
@@ -295,6 +513,11 @@ function connectRelayWebSocket() {
       } else if (msg.type === 'session_state') {
         if (msg.session) updateFsmUi(msg.session);
         if (msg.kpis) updateKpiStrip(msg.kpis, null);
+        if (msg.smsReceipt) {
+          renderSmsReceiptCard(msg.smsReceipt);
+          const statusEl = document.getElementById('smsDeliveryStatus');
+          if (statusEl) statusEl.textContent = '';
+        }
       }
     };
     ws.onclose = () => setWsBadge(false);
@@ -341,6 +564,11 @@ async function sendTurn(override) {
   addMsg(lastSpokenReply, data.action === 'escalate_999' ? 'sos' : 'agent');
   if (data.session) updateFsmUi(data.session);
   if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  if (data.smsReceipt) {
+    renderSmsReceiptCard(data.smsReceipt);
+    const statusEl = document.getElementById('smsDeliveryStatus');
+    if (statusEl) statusEl.textContent = '';
+  }
   speakTts(lastSpokenReply, data.lang === 'zh-HK' ? 'zh-HK' : 'en-US');
   loadTickets();
 }
@@ -380,7 +608,7 @@ function resetCallSession() {
   localSession = { callSid: currentCallSid, state: 'GREETING', turnCount: 0, lang: 'zh-HK', languageSwitches: 0, interruptCount: 0 };
   updateFsmUi(localSession);
   document.getElementById('chat').innerHTML =
-    '<div class="msg agent">已開啟新來電（' + escHtml(currentCallSid) + '）！請直接講廣東話或英文說明樓宇安全問題；如未講地址，系統會自動進入多輪追問（LOCATION_CLARIFY）。</div>';
+    '<div class="msg agent">已開啟新來電（' + escHtml(currentCallSid) + '）！請直接講廣東話、英文或中英夾雜說明樓宇安全問題；如未講地址，系統會自動進入多輪追問（LOCATION_CLARIFY）。</div>';
   if (ws && ws.readyState === WebSocket.OPEN) {
     const setupFrame = { type: 'setup', callSid: currentCallSid, transcriptionLanguage: 'yue-Hant-HK' };
     ws.send(JSON.stringify(setupFrame));
@@ -457,6 +685,7 @@ async function pressDtmf(d) {
   addMsg(data.reply, data.action === 'escalate_999' ? 'sos' : 'agent');
   if (data.session) updateFsmUi(data.session);
   if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  if (data.smsReceipt) renderSmsReceiptCard(data.smsReceipt);
   loadTickets();
 }
 
@@ -486,28 +715,45 @@ const COORDS = {
 async function loadTickets() {
   const res = await fetch('/api/tickets');
   const data = await res.json();
+  if (data.signatureVerificationMode) updateSecurityBadge(data.signatureVerificationMode);
   if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  if (data.estateRisk) renderEstateRiskPanel(data.estateRisk);
+
+  ticketsById.clear();
+  for (const t of data.tickets || []) {
+    if (t && t.id) ticketsById.set(t.id, t);
+  }
+  const latestWithSms = (data.tickets || []).find((t) => t.smsReceipt);
+  if (selectedSmsTicketId && ticketsById.get(selectedSmsTicketId)?.smsReceipt) {
+    renderSmsReceiptCard(ticketsById.get(selectedSmsTicketId).smsReceipt);
+  } else if (latestWithSms) {
+    renderSmsReceiptCard(latestWithSms.smsReceipt);
+  }
 
   const pins = document.getElementById('mapPins');
   if (pins) {
-    pins.innerHTML = data.tickets.slice(0, 14).map((t, i) => {
+    pins.innerHTML = (data.tickets || []).slice(0, 14).map((t, i) => {
       const [cx, cy] = COORDS[t.district] || [215 + (i * 23) % 165, 76];
       const col = t.escalatedTo999 ? '#ef4444' : (t.severity === 'HIGH' ? '#f59e0b' : '#22d3ee');
       return `<circle cx="${cx}" cy="${cy}" r="${t.escalatedTo999 ? 11 : 7}" fill="${col}" fill-opacity="0.32"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
     }).join('');
   }
 
-  document.getElementById('tickets').innerHTML = data.tickets.map((t) => {
+  document.getElementById('tickets').innerHTML = (data.tickets || []).map((t) => {
     const d = t.dispatch || {};
     const roi = d.roi || {};
     const noticeUrl = `/api/tickets/${encodeURIComponent(t.id)}/notice`;
     return `
       <div class="ticket ${escHtml(t.severity)}">
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
-          <strong>${escHtml(t.id)} · ${escHtml(t.category)}</strong>
+          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <strong>${escHtml(t.id)} · ${escHtml(t.category)}</strong>
+            ${t.codeSwitched ? '<span class="tag-cs">粵/EN Code-Switch</span>' : ''}
+          </span>
           <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <span style="font-size:.69rem;padding:2px 7px;border-radius:5px;background:#0f172a;border:1px solid #334155;color:#cbd5e1">${escHtml(t.fsmState || 'DISPATCH_CONFIRMED')}</span>
             <span style="font-weight:800;color:${t.escalatedTo999 ? '#fca5a5' : '#34d399'}">${t.escalatedTo999 ? '🚨 999 ESCALATED' : `SLA ${escHtml(t.slaHours)}h · ${escHtml(t.severity)}`}</span>
+            ${t.smsReceipt ? `<button type="button" class="btn-ghost" data-sms-ticket-id="${escHtml(t.id)}" style="padding:3px 8px;font-size:.71rem;border-color:#10b981;color:#6ee7b7">📩 ${escHtml(t.smsReceipt.receiptId)}</button>` : ''}
             <a class="btn-ghost" style="padding:3px 8px;font-size:.71rem;border-color:#38bdf8;color:#67e8f9" href="${noticeUrl}" target="_blank" rel="noopener">📄 Print Cap. 123 Notice</a>
           </span>
         </div>
@@ -526,6 +772,20 @@ async function loadTickets() {
     `;
   }).join('');
 }
+
+document.getElementById('tickets').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-sms-ticket-id]');
+  if (!btn) return;
+  const tid = btn.getAttribute('data-sms-ticket-id');
+  const ticket = ticketsById.get(tid);
+  if (ticket && ticket.smsReceipt) {
+    selectedSmsTicketId = ticket.id;
+    renderSmsReceiptCard(ticket.smsReceipt);
+    const statusEl = document.getElementById('smsDeliveryStatus');
+    if (statusEl) statusEl.textContent = `Viewing receipt for ${ticket.id} — click "Send / Preview SMS" to dispatch.`;
+    document.getElementById('smsReceiptCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+});
 
 document.getElementById('inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendTurn(); });
 updateFsmUi(localSession);

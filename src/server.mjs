@@ -19,6 +19,18 @@ import {
   encodeWsPongFrame,
   encodeWsCloseFrame,
 } from './ws-codec.mjs';
+import {
+  getSignatureVerificationStatus,
+  validateIncomingTwilioWebhook,
+} from './twilio-security.mjs';
+import {
+  buildBilingualSmsReceipt,
+  sendOptionalTwilioSms,
+} from './cantonese-nlp.mjs';
+import {
+  computeEstateRiskAnalytics,
+  exportAuditLedgerCsv,
+} from './analytics-engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -30,9 +42,17 @@ const SEC_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
-export function createCivicVoiceServer() {
+export function createCivicVoiceServer(options = {}) {
   const auditLedger = createAuditLedger();
   const triageLatenciesMs = [1.4];
+
+  function getAuthToken() {
+    return options.twilioAuthToken !== undefined ? options.twilioAuthToken : process.env.TWILIO_AUTH_TOKEN;
+  }
+
+  function getPublicBaseUrl() {
+    return options.publicBaseUrl !== undefined ? options.publicBaseUrl : process.env.PUBLIC_BASE_URL;
+  }
 
   const seedTicket = {
     id: 'CV-SPALL-882A',
@@ -40,6 +60,7 @@ export function createCivicVoiceServer() {
     fsmState: FSM_STATES.DISPATCH_CONFIRMED,
     createdAt: '2026-12-29T08:12:00.000Z',
     lang: 'zh-HK',
+    codeSwitched: false,
     severity: 'HIGH',
     code: 'MBIS-SPALL-01',
     category: '混凝土剝落／鋼筋外露風險',
@@ -73,6 +94,7 @@ export function createCivicVoiceServer() {
   });
   seedTicket.ledgerBlockIndex = genesisBlock.index;
   seedTicket.ledgerEntryHash = genesisBlock.entryHash;
+  seedTicket.smsReceipt = buildBilingualSmsReceipt(seedTicket);
 
   const tickets = [seedTicket];
   const liveLogs = [];
@@ -99,7 +121,7 @@ export function createCivicVoiceServer() {
     return res.end(JSON.stringify(data));
   }
 
-  async function readJsonBody(req) {
+  async function readRawBody(req) {
     const chunks = [];
     let total = 0;
     for await (const c of req) {
@@ -111,7 +133,11 @@ export function createCivicVoiceServer() {
       }
       chunks.push(c);
     }
-    const raw = Buffer.concat(chunks).toString('utf8').trim();
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  async function readJsonBody(req) {
+    const raw = (await readRawBody(req)).trim();
     if (!raw) return {};
     try {
       return JSON.parse(raw);
@@ -126,184 +152,263 @@ export function createCivicVoiceServer() {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
     try {
-    if (url.pathname === '/health') {
-      const integrity = auditLedger.verify();
-      return sendJson(res, 200, {
-        ok: true,
-        version: '2.0.0',
-        service: 'civicvoice-hk',
-        tickets: tickets.length,
-        ledgerVerified: integrity.valid,
-        ledgerHeight: integrity.totalEntries,
-      });
-    }
+      if (url.pathname === '/health') {
+        const integrity = auditLedger.verify();
+        return sendJson(res, 200, {
+          ok: true,
+          version: '3.0.0',
+          service: 'civicvoice-hk',
+          signatureVerificationMode: getSignatureVerificationStatus(getAuthToken()),
+          tickets: tickets.length,
+          ledgerVerified: integrity.valid,
+          ledgerHeight: integrity.totalEntries,
+        });
+      }
 
-    // 1. Official Twilio Voice Webhook -> Returns <ConversationRelay> TwiML XML
-    if (url.pathname === '/twiml' && (req.method === 'POST' || req.method === 'GET')) {
-      const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3288';
-      const proto = req.headers['x-forwarded-proto'] === 'https' ? 'wss' : 'ws';
-      const lang = url.searchParams.get('lang') || 'yue-Hant-HK';
-      const xml = buildConversationRelayTwiml({ wsUrl: `${proto}://${host}/ws`, lang });
-      res.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8', ...SEC_HEADERS });
-      return res.end(xml);
-    }
+      // 1. Official Twilio Voice Webhook -> Enforces HMAC-SHA1 X-Twilio-Signature when TWILIO_AUTH_TOKEN is set
+      if (url.pathname === '/twiml' && (req.method === 'POST' || req.method === 'GET')) {
+        const rawBody = req.method === 'POST' ? await readRawBody(req) : '';
+        const sigCheck = validateIncomingTwilioWebhook({
+          req,
+          rawBody,
+          authToken: getAuthToken(),
+          publicBaseUrl: getPublicBaseUrl(),
+        });
+        if (!sigCheck.allowed) {
+          liveLogs.unshift({
+            ts: new Date().toISOString(),
+            channel: 'twilio_webhook_security',
+            event: 'signature_rejected',
+            reason: sigCheck.reason,
+          });
+          return sendJson(res, sigCheck.statusCode || 403, {
+            error: sigCheck.reason,
+            signatureVerificationMode: sigCheck.mode,
+          });
+        }
 
-    // 2. Multi-Turn Phone Simulator / HTTP Fallback Turn Endpoint
-    if (url.pathname === '/api/simulate-turn' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const callSid = body.callSid || `CA-SIM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+        const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+        const pubUrl = String(getPublicBaseUrl() || '').trim();
+        const host = forwardedHost || req.headers.host || 'localhost:3288';
+        const proto =
+          forwardedProto === 'https' || (!forwardedProto && pubUrl.startsWith('https://')) ? 'wss' : 'ws';
+        const lang = url.searchParams.get('lang') || sigCheck.params?.lang || 'yue-Hant-HK';
+        const xml = buildConversationRelayTwiml({ wsUrl: `${proto}://${host}/ws`, lang });
+        res.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8', ...SEC_HEADERS });
+        return res.end(xml);
+      }
 
-      if (body.dtmf !== undefined && !body.utterance) {
-        const dtmfRes = fsm.processDtmf(callSid, String(body.dtmf));
+      // 2. Multi-Turn Phone Simulator / HTTP Fallback Turn Endpoint
+      if (url.pathname === '/api/simulate-turn' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const callSid = body.callSid || `CA-SIM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+        if (body.dtmf !== undefined && !body.utterance) {
+          const dtmfRes = fsm.processDtmf(callSid, String(body.dtmf));
+          liveLogs.unshift({
+            ts: new Date().toISOString(),
+            channel: 'http_simulator',
+            callSid,
+            event: 'dtmf',
+            digit: String(body.dtmf),
+            fsmState: dtmfRes.fsmState,
+            ticketId: dtmfRes.ticket?.id || null,
+          });
+          return sendJson(res, 200, {
+            ...dtmfRes,
+            kpis: getKpis(),
+            ledgerIntegrity: auditLedger.verify(),
+          });
+        }
+
+        const utterance = String(body.utterance || '').trim();
+        if (!utterance) {
+          return sendJson(res, 400, { error: 'utterance is required' });
+        }
+
+        const result = fsm.processUtterance(callSid, utterance, { preferredLang: body.lang });
+        const enhanced = await enhanceReplyWithByoLlm({ utterance, triageResult: result });
+        result.reply = enhanced.reply;
+        result.llmProvider = enhanced.llmProvider;
+
+        liveLogs.unshift({
+          ts: new Date().toISOString(),
+          channel: 'http_simulator',
+          callSid: result.callSid,
+          fsmState: result.fsmState,
+          utterance,
+          action: result.action,
+          llmProvider: enhanced.llmProvider,
+          ticketId: result.ticket?.id || null,
+        });
+
+        return sendJson(res, 200, {
+          ...result,
+          kpis: getKpis(),
+          ledgerIntegrity: auditLedger.verify(),
+        });
+      }
+
+      // 3. Barge-In Interruption Endpoint (HTTP fallback when WS is disconnected)
+      if (url.pathname === '/api/simulate-interrupt' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const callSid = body.callSid || 'CA-SIM-DEFAULT';
+        const session = fsm.processInterrupt(callSid, {
+          utteranceUntilInterrupt: body.utteranceUntilInterrupt || '',
+          durationUntilInterruptMs: body.durationUntilInterruptMs || 0,
+        });
         liveLogs.unshift({
           ts: new Date().toISOString(),
           channel: 'http_simulator',
           callSid,
-          event: 'dtmf',
-          digit: String(body.dtmf),
-          fsmState: dtmfRes.fsmState,
-          ticketId: dtmfRes.ticket?.id || null,
+          event: 'barge_in_interrupt',
+          interruptCount: session.interruptCount,
         });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ...dtmfRes, kpis: getKpis(), ledgerIntegrity: auditLedger.verify() }));
+        return sendJson(res, 200, {
+          ok: true,
+          session,
+          kpis: getKpis(),
+          ledgerIntegrity: auditLedger.verify(),
+        });
       }
 
-      const utterance = String(body.utterance || '').trim();
-      if (!utterance) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'utterance is required' }));
-      }
-
-      const result = fsm.processUtterance(callSid, utterance, { preferredLang: body.lang });
-      const enhanced = await enhanceReplyWithByoLlm({ utterance, triageResult: result });
-      result.reply = enhanced.reply;
-      result.llmProvider = enhanced.llmProvider;
-
-      liveLogs.unshift({
-        ts: new Date().toISOString(),
-        channel: 'http_simulator',
-        callSid: result.callSid,
-        fsmState: result.fsmState,
-        utterance,
-        action: result.action,
-        llmProvider: enhanced.llmProvider,
-        ticketId: result.ticket?.id || null,
-      });
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ...result, kpis: getKpis(), ledgerIntegrity: auditLedger.verify() }));
-    }
-
-    // 3. Barge-In Interruption Endpoint (HTTP fallback when WS is disconnected)
-    if (url.pathname === '/api/simulate-interrupt' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const callSid = body.callSid || 'CA-SIM-DEFAULT';
-      const session = fsm.processInterrupt(callSid, {
-        utteranceUntilInterrupt: body.utteranceUntilInterrupt || '',
-        durationUntilInterruptMs: body.durationUntilInterruptMs || 0,
-      });
-      liveLogs.unshift({
-        ts: new Date().toISOString(),
-        channel: 'http_simulator',
-        callSid,
-        event: 'barge_in_interrupt',
-        interruptCount: session.interruptCount,
-      });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: true, session, kpis: getKpis(), ledgerIntegrity: auditLedger.verify() }));
-    }
-
-    // 4. Optional Real Twilio Outbound Call Trigger
-    if (url.pathname === '/api/outbound-call' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const to = String(body.to || '').trim();
-      const sid = process.env.TWILIO_ACCOUNT_SID;
-      const token = process.env.TWILIO_AUTH_TOKEN;
-      const from = process.env.TWILIO_PHONE_NUMBER;
-      const publicUrl = process.env.PUBLIC_BASE_URL;
-      if (!sid || !token || !from || !publicUrl) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(
-          JSON.stringify({
+      // 4. Optional Real Twilio Outbound Call Trigger
+      if (url.pathname === '/api/outbound-call' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const to = String(body.to || '').trim();
+        const sid = process.env.TWILIO_ACCOUNT_SID;
+        const token = getAuthToken();
+        const from = process.env.TWILIO_PHONE_NUMBER;
+        const publicUrl = getPublicBaseUrl();
+        if (!sid || !token || !from || !publicUrl) {
+          return sendJson(res, 200, {
             mode: 'demo_dry_run',
             message:
               'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER & PUBLIC_BASE_URL to dial a live PSTN phone via Twilio REST API.',
             twimlPreviewUrl: `/twiml?lang=${encodeURIComponent(body.lang || 'yue-Hant-HK')}`,
             requestedTo: to || '+852-DEMO',
-          })
-        );
+          });
+        }
+        const auth = Buffer.from(`${sid}:${token}`).toString('base64');
+        const form = new URLSearchParams({ To: to, From: from, Url: `${publicUrl.replace(/\/$/, '')}/twiml` });
+        const twRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+        });
+        const data = await twRes.json();
+        return sendJson(res, twRes.ok ? 200 : 502, data);
       }
-      const auth = Buffer.from(`${sid}:${token}`).toString('base64');
-      const form = new URLSearchParams({ To: to, From: from, Url: `${publicUrl.replace(/\/$/, '')}/twiml` });
-      const twRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
-        method: 'POST',
-        headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: form.toString(),
-      });
-      const data = await twRes.json();
-      res.writeHead(twRes.ok ? 200 : 502, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(data));
-    }
 
-    // 5. Cryptographic Hash-Chained Audit Ledger Verifier Endpoint
-    if (url.pathname === '/api/ledger/verify' && req.method === 'GET') {
-      const integrity = auditLedger.verify();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ integrity, entries: auditLedger.getEntries() }));
-    }
-
-    // 6. 1-Click Official Bilingual Statutory Inspection Notice Exporter (Cap. 123 / Cap. 344)
-    const noticeMatch = url.pathname.match(/^\/api\/tickets\/([^/]+)\/notice$/);
-    if (noticeMatch && req.method === 'GET') {
-      let ticketId = '';
-      try {
-        ticketId = decodeURIComponent(noticeMatch[1]);
-      } catch {
-        ticketId = noticeMatch[1];
+      // 5. Cryptographic Hash-Chained Audit Ledger Verifier Endpoint
+      if (url.pathname === '/api/ledger/verify' && req.method === 'GET') {
+        const integrity = auditLedger.verify();
+        return sendJson(res, 200, { integrity, entries: auditLedger.getEntries() });
       }
-      const ticket = tickets.find((t) => t.id === ticketId);
-      if (!ticket) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: `Ticket ${ticketId} not found` }));
-      }
-      const html = renderStatutoryNoticeHtml({
-        ticket,
-        ledgerEntry: auditLedger.findLatestForTicket(ticket.id),
-        ledgerIntegrity: auditLedger.verify(),
-      });
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      return res.end(html);
-    }
 
-    // 7. Live Tickets, Enterprise KPIs & Ledger Integrity Snapshot
-    if (url.pathname === '/api/tickets' && req.method === 'GET') {
-      const ledgerIntegrity = auditLedger.verify();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(
-        JSON.stringify({
+      // 5b. RFC-4180 Formula-Injection-Safe CSV Compliance Audit Ledger Export (v3.0)
+      if (url.pathname === '/api/ledger/export.csv' && req.method === 'GET') {
+        const ledgerIntegrity = auditLedger.verify();
+        const csv = exportAuditLedgerCsv({
+          ledgerEntries: auditLedger.getEntries(),
+          tickets,
+          ledgerIntegrity,
+        });
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="civicvoice-hk-audit-ledger.csv"',
+          ...SEC_HEADERS,
+        });
+        return res.end(csv);
+      }
+
+      // 5c. Enterprise Estate-Risk Watchdog & 50-Estate Portfolio Analytics Endpoint (v3.0)
+      if (url.pathname === '/api/analytics/estate-risk' && req.method === 'GET') {
+        const portfolioEstates = Number(url.searchParams.get('estates') || 50);
+        const analytics = computeEstateRiskAnalytics({ tickets, portfolioEstates });
+        return sendJson(res, 200, analytics);
+      }
+
+      // 6. 1-Click Official Bilingual Statutory Inspection Notice Exporter (Cap. 123 / Cap. 344)
+      const noticeMatch = url.pathname.match(/^\/api\/tickets\/([^/]+)\/notice$/);
+      if (noticeMatch && req.method === 'GET') {
+        let ticketId = '';
+        try {
+          ticketId = decodeURIComponent(noticeMatch[1]);
+        } catch {
+          ticketId = noticeMatch[1];
+        }
+        const ticket = tickets.find((t) => t.id === ticketId);
+        if (!ticket) {
+          return sendJson(res, 404, { error: `Ticket ${ticketId} not found` });
+        }
+        const html = renderStatutoryNoticeHtml({
+          ticket,
+          ledgerEntry: auditLedger.findLatestForTicket(ticket.id),
+          ledgerIntegrity: auditLedger.verify(),
+        });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          ...SEC_HEADERS,
+        });
+        return res.end(html);
+      }
+
+      // 6b. Optional Bilingual SMS/WhatsApp Dispatch Trigger Endpoint (v3.0)
+      const smsMatch = url.pathname.match(/^\/api\/tickets\/([^/]+)\/send-sms$/);
+      if (smsMatch && req.method === 'POST') {
+        let ticketId = '';
+        try {
+          ticketId = decodeURIComponent(smsMatch[1]);
+        } catch {
+          ticketId = smsMatch[1];
+        }
+        const ticket = tickets.find((t) => t.id === ticketId);
+        if (!ticket) {
+          return sendJson(res, 404, { error: `Ticket ${ticketId} not found` });
+        }
+        const body = await readJsonBody(req);
+        if (!ticket.smsReceipt) {
+          ticket.smsReceipt = buildBilingualSmsReceipt(ticket);
+        }
+        const effectiveEnv =
+          options.twilioAuthToken !== undefined
+            ? { ...process.env, TWILIO_AUTH_TOKEN: options.twilioAuthToken }
+            : process.env;
+        const delivery = await sendOptionalTwilioSms({
+          to: body.to,
+          smsReceipt: ticket.smsReceipt,
+          env: effectiveEnv,
+        });
+        return sendJson(res, 200, { ticketId: ticket.id, smsReceipt: ticket.smsReceipt, delivery });
+      }
+
+      // 7. Live Tickets, Enterprise KPIs, Estate-Risk Summary & Ledger Integrity Snapshot
+      if (url.pathname === '/api/tickets' && req.method === 'GET') {
+        const ledgerIntegrity = auditLedger.verify();
+        return sendJson(res, 200, {
           tickets,
           liveLogs: liveLogs.slice(0, 30),
           kpis: computeEnterpriseKpis({ tickets, ledgerIntegrity, triageLatenciesMs }),
+          estateRisk: computeEstateRiskAnalytics({ tickets, portfolioEstates: 50 }),
+          signatureVerificationMode: getSignatureVerificationStatus(getAuthToken()),
           ledgerIntegrity,
-        })
-      );
-    }
+        });
+      }
 
-    // 8. Serve static Dispatcher + Browser Voice Simulator UI
-    const filePath =
-      url.pathname === '/'
-        ? path.join(PUBLIC_DIR, 'index.html')
-        : path.join(PUBLIC_DIR, path.basename(url.pathname));
-    try {
-      const html = await fs.readFile(filePath, 'utf8');
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...SEC_HEADERS });
-      return res.end(html);
-    } catch {
-      return sendJson(res, 404, { error: 'Not found' });
-    }
+      // 8. Serve static Dispatcher + Browser Voice Simulator UI
+      const filePath =
+        url.pathname === '/'
+          ? path.join(PUBLIC_DIR, 'index.html')
+          : path.join(PUBLIC_DIR, path.basename(url.pathname));
+      try {
+        const html = await fs.readFile(filePath, 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...SEC_HEADERS });
+        return res.end(html);
+      } catch {
+        return sendJson(res, 404, { error: 'Not found' });
+      }
     } catch (err) {
       return sendJson(res, err.statusCode || 400, { error: err.message || 'Bad Request' });
     }
@@ -330,6 +435,7 @@ export function createCivicVoiceServer() {
     );
 
     let buf = Buffer.alloc(0);
+    let closed = false;
     let isSimulator = url.searchParams.get('client') === 'simulator';
     let currentCallSid = `CA-WS-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     let processingQueue = Promise.resolve();
@@ -359,7 +465,10 @@ export function createCivicVoiceServer() {
     socket.on('end', () => socket.end());
     socket.on('error', () => socket.destroy());
     socket.on('data', (chunk) => {
+      if (closed) return;
       if (buf.length + chunk.length > MAX_WS_BUFFER) {
+        closed = true;
+        buf = Buffer.alloc(0);
         safeWriteFrame(Buffer.from([0x88, 0x02, 0x03, 0xf1])); // RFC 6455 1009 Message Too Big
         socket.end();
         return;
@@ -370,6 +479,7 @@ export function createCivicVoiceServer() {
 
       for (const msg of messages) {
         if (msg.opcode === 0x08) {
+          closed = true;
           safeWriteFrame(encodeWsCloseFrame());
           socket.end();
           return;
@@ -441,6 +551,7 @@ export function createCivicVoiceServer() {
                 triageLatencyMs: result.triageLatencyMs,
                 llmProvider: enhanced.llmProvider,
                 ticketId: result.ticket?.id || null,
+                smsReceipt: result.smsReceipt || null,
               });
             } else if (ev.type === 'dtmf') {
               const dtmfRes = fsm.processDtmf(currentCallSid, String(ev.digit ?? ''));
@@ -468,6 +579,7 @@ export function createCivicVoiceServer() {
                 fsmState: dtmfRes.fsmState,
                 lang: dtmfRes.lang,
                 ticketId: dtmfRes.ticket?.id || null,
+                smsReceipt: dtmfRes.smsReceipt || null,
               });
             } else if (ev.type === 'interrupt') {
               const snap = fsm.processInterrupt(currentCallSid, {
@@ -507,9 +619,10 @@ if (isMain) {
   const port = Number(process.env.PORT || 3288);
   const server = createCivicVoiceServer();
   server.listen(port, () => {
-    console.log(`CivicVoice HK v2.0 (Twilio ConversationRelay Server) live on http://localhost:${port}`);
+    console.log(`CivicVoice HK v3.0 (Twilio ConversationRelay Server) live on http://localhost:${port}`);
     console.log(`  TwiML Webhook: POST http://localhost:${port}/twiml`);
     console.log(`  WebSocket URL: ws://localhost:${port}/ws`);
-    console.log(`  Audit Verifier: GET  http://localhost:${port}/api/ledger/verify`);
+    console.log(`  Estate Risk:   GET  http://localhost:${port}/api/analytics/estate-risk`);
+    console.log(`  CSV Ledger:    GET  http://localhost:${port}/api/ledger/export.csv`);
   });
 }

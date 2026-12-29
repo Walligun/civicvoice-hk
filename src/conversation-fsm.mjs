@@ -1,10 +1,11 @@
 /**
- * Multi-Turn Phone Conversation Finite State Machine (v2.0)
+ * Multi-Turn Phone Conversation Finite State Machine (v3.0)
  * Per-callSid stateful voice concierge supporting:
  *  - GREETING -> DEFECT_INTAKE -> LOCATION_CLARIFY -> DISPATCH_CONFIRMED
  *  - Instant interruptible jump to EMERGENCY_999 on ANY turn (utterance or DTMF '9')
- *  - Mid-call Cantonese (zh-HK) <-> English (en-HK) language switching
+ *  - Mid-call Cantonese (zh-HK) <-> English (en-HK) language switching & code-switch tracking
  *  - Multi-turn follow-up slot-filling (district & floor/unit) updating the active ticket cleanly in-place
+ *  - Automatic Bilingual Resident & Property-Manager SMS/WhatsApp Dispatch Receipt generation
  *  - Real Twilio ConversationRelay barge-in interruption tracking ({ type: "interrupt" })
  */
 import crypto from 'node:crypto';
@@ -17,6 +18,7 @@ import {
   computeTicketSha256,
 } from './triage.mjs';
 import { assignContractorAndRoi } from './dispatch-engine.mjs';
+import { analyzeCantoneseUtterance, buildBilingualSmsReceipt } from './cantonese-nlp.mjs';
 
 export const FSM_STATES = Object.freeze({
   GREETING: 'GREETING',
@@ -49,10 +51,10 @@ function buildLocationClarifyPrompt({ lang, ticket, missingSlots, rule, isFollow
   if (lang === 'zh-HK') {
     const slotAsk =
       needDistrict && needUnit
-        ? '請問您住喺邊一區、同埋幾樓邊個單位（例如：深水埗 6 樓 B 室）？'
+        ? '請問您住喺邊一區、同埋幾樓邊個單位（例如：深水埗六樓B室）？'
         : needDistrict
           ? `我記低咗單位係 ${ticket.unit}，請問大廈喺香港邊一區（例如：深水埗、旺角、灣仔）？`
-          : `收到${ticket.district}！請問係幾樓邊個單位（例如：6 樓 B 室或者 3 樓後樓梯）？`;
+          : `收到${ticket.district}！請問係幾樓邊個單位（例如：六樓B室、十二樓三號或者天台）？`;
     if (isFollowUp) {
       return `${slotAsk} 講埋俾我知就可以即刻派嗰區嘅師傅出車（檔案編號 ${ticket.id}）。`;
     }
@@ -76,12 +78,12 @@ function buildDispatchConfirmedReply({ lang, ticket, rule, updatedFromClarify = 
   if (lang === 'zh-HK') {
     const prefix = updatedFromClarify
       ? `唔該晒！已更新檔案 ${ticket.id} 地址為「${ticket.district} · ${ticket.unit}」。`
-      : `收到晒！已為「${ticket.district} · ${ticket.unit}」開立「${rule.zhName}」檔案 ${ticket.id}（防篡改雜湊已上鏈）。`;
+      : `收到晒！已為「${ticket.district} · ${ticket.unit}」開立「${rule.zhName}」檔案 ${ticket.id}（防篡改雜湊已上鏈，雙語派單短訊已發出）。`;
     return `${prefix}系統已自動指派「${d.contractorNameZh}」（預計 ${d.etaMinutes} 分鐘內到場，法定 ${ticket.slaHours} 小時 SLA）。${rule.nextActionZh}`;
   }
   const prefixEn = updatedFromClarify
     ? `Thank you! Updated ticket ${ticket.id} with location ${ticket.district} (${ticket.unit}). `
-    : `Got it! Logged ${rule.enName} at ${ticket.district} (${ticket.unit}) under ticket ${ticket.id} with a hash-chained receipt. `;
+    : `Got it! Logged ${rule.enName} at ${ticket.district} (${ticket.unit}) under ticket ${ticket.id} with a hash-chained receipt and bilingual SMS confirmation. `;
   return `${prefixEn}Auto-dispatched ${d.contractorNameEn} (ETA ${d.etaMinutes} mins, ${ticket.slaHours}h statutory SLA). ${rule.nextActionEn}`;
 }
 
@@ -96,6 +98,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       turnCount: session.turnCount,
       lang: session.lang,
       languageSwitches: session.languageSwitches,
+      codeSwitchedTurns: session.codeSwitchedTurns,
       interruptCount: session.interruptCount,
       lastInterrupt: session.lastInterrupt,
       activeTicketId: session.activeTicketId,
@@ -125,6 +128,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
         turnCount: 0,
         lang: normalizeLangCode(lang),
         languageSwitches: 0,
+        codeSwitchedTurns: 0,
         interruptCount: 0,
         lastInterrupt: null,
         activeTicketId: null,
@@ -143,7 +147,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
     return session;
   }
 
-  function triggerEmergency999(session, { transcriptText, lang, t0 }) {
+  function triggerEmergency999(session, { transcriptText, lang, t0, isCodeSwitched = false }) {
     const prevState = transition(session, FSM_STATES.EMERGENCY_999);
     const timestamp = new Date().toISOString();
     const ticketId = `SOS-999-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -164,6 +168,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       fsmState: FSM_STATES.EMERGENCY_999,
       createdAt: timestamp,
       lang,
+      codeSwitched: Boolean(isCodeSwitched),
       severity: 'CRITICAL_999',
       code: 'LIFE-SAFETY-999',
       category: lang === 'zh-HK' ? '即時生命安全危機（氣體／火警／塌落／受困）' : 'CRITICAL LIFE-SAFETY EMERGENCY',
@@ -200,6 +205,8 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       ticket.ledgerEntryHash = block.entryHash;
     }
 
+    ticket.smsReceipt = buildBilingualSmsReceipt(ticket);
+
     tickets.unshift(ticket);
     session.activeTicketId = ticket.id;
 
@@ -216,6 +223,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
     return {
       reply,
       ticket,
+      smsReceipt: ticket.smsReceipt,
       action: 'escalate_999',
       lang,
       callSid: session.callSid,
@@ -233,8 +241,12 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
   function processUtterance(callSid, utterance, { preferredLang } = {}) {
     const t0 = performance.now();
     const text = String(utterance || '').trim();
+    const nlp = analyzeCantoneseUtterance(text);
     const session = startOrGetSession(callSid, { lang: preferredLang || 'zh-HK' });
     session.turnCount += 1;
+    if (nlp.isCodeSwitched) {
+      session.codeSwitchedTurns += 1;
+    }
 
     // 1. Mid-call Cantonese <-> English language detection & switch tracking
     const detected = detectLanguage(text);
@@ -263,11 +275,16 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
 
     // 3. HARD PRIORITY 0: Instant interruptible jump to EMERGENCY_999 from ANY state!
     if (isEmergencyUtterance(text)) {
-      return triggerEmergency999(session, { transcriptText: text, lang, t0 });
+      return triggerEmergency999(session, {
+        transcriptText: text,
+        lang,
+        t0,
+        isCodeSwitched: nlp.isCodeSwitched,
+      });
     }
 
     // 4. Pure greeting check-in on Turn 1 (GREETING -> DEFECT_INTAKE without premature ticket)
-    const { rule, isSpecificDefect } = matchDefectRule(text);
+    const { rule, isSpecificDefect, matchedCodes } = matchDefectRule(text);
     if (
       session.state === FSM_STATES.GREETING &&
       !isSpecificDefect &&
@@ -278,13 +295,14 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       const prevState = transition(session, FSM_STATES.DEFECT_INTAKE);
       const reply =
         lang === 'zh-HK'
-          ? '婆婆／伯伯您好，我聽得好清楚！唔使填表，請直接講廣東話或英文話我知屋企有咩問題（例如天花滲水、石屎剝落、防煙門阻塞或者壞燈）？'
+          ? '婆婆／伯伯您好，我聽得好清楚！唔使填表，請直接講廣東話、英文或中英夾雜話我知屋企有咩問題（例如天花滲水、石屎爆開、水喉爆裂或者防煙門阻塞）？'
           : 'Hello! I can hear you clearly. No forms needed — please tell me in English or Cantonese about the building defect (e.g. concrete spalling, water leak, blocked fire door, or lift/light fault).';
       const triageLatencyMs = Number((performance.now() - t0).toFixed(2));
       onLatencySample?.(triageLatencyMs);
       return {
         reply,
         ticket: null,
+        smsReceipt: null,
         action: 'prompt_defect_intake',
         lang,
         callSid: session.callSid,
@@ -315,6 +333,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
         }
         const activeRule = session.activeRule || rule;
         existingTicket.lang = lang;
+        if (nlp.isCodeSwitched) existingTicket.codeSwitched = true;
         existingTicket.category = lang === 'zh-HK' ? activeRule.zhName : activeRule.enName;
         if (session.hasDistrict) existingTicket.district = session.knownDistrict;
         if (session.hasUnit) existingTicket.unit = session.knownUnit;
@@ -363,6 +382,8 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
             existingTicket.ledgerEntryHash = block.entryHash;
           }
 
+          existingTicket.smsReceipt = buildBilingualSmsReceipt(existingTicket);
+
           const reply = buildDispatchConfirmedReply({
             lang,
             ticket: existingTicket,
@@ -374,6 +395,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
           return {
             reply,
             ticket: existingTicket,
+            smsReceipt: existingTicket.smsReceipt,
             ticketUpdated: true,
             action: 'dispatch_confirmed',
             lang,
@@ -421,6 +443,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
         return {
           reply,
           ticket: existingTicket,
+          smsReceipt: null,
           ticketUpdated: true,
           action: 'awaiting_location_slot',
           lang,
@@ -465,6 +488,8 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       fsmState: session.state,
       createdAt: timestamp,
       lang,
+      codeSwitched: nlp.isCodeSwitched,
+      matchedCodes: matchedCodes.length > 0 ? matchedCodes : [rule.code],
       severity: rule.severity,
       code: rule.code,
       category: lang === 'zh-HK' ? rule.zhName : rule.enName,
@@ -504,6 +529,10 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       ticket.ledgerEntryHash = block.entryHash;
     }
 
+    if (hasCompleteLocation) {
+      ticket.smsReceipt = buildBilingualSmsReceipt(ticket);
+    }
+
     tickets.unshift(ticket);
     session.activeTicketId = ticket.id;
     session.clarifyAttempts = hasCompleteLocation ? 0 : 1;
@@ -518,6 +547,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
     return {
       reply,
       ticket,
+      smsReceipt: ticket.smsReceipt || null,
       ticketUpdated: false,
       action: hasCompleteLocation ? 'ticket_created' : 'awaiting_location_slot',
       lang,
@@ -559,6 +589,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
       return {
         reply,
         ticket: null,
+        smsReceipt: null,
         action: 'language_switched',
         lang: session.lang,
         callSid: session.callSid,
@@ -579,6 +610,7 @@ export function createConversationFsm({ tickets = [], auditLedger, onLatencySamp
     return {
       reply,
       ticket: null,
+      smsReceipt: null,
       action: 'dtmf_ack',
       lang: session.lang,
       callSid: session.callSid,
