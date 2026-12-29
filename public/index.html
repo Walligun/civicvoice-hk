@@ -3,96 +3,186 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CivicVoice HK — Twilio ConversationRelay Elderly Building-Safety Hotline</title>
+<title>CivicVoice HK v2.0 — Twilio ConversationRelay Elderly Building-Safety Mission Control</title>
 <style>
-  :root { --bg: #080d18; --panel: #101828; --card: #1a2438; --line: #2a3954; --ink: #f8fafc; --muted: #94a3b8; --red: #ef4444; --green: #10b981; --cyan: #22d3ee; --amber: #f59e0b; }
+  :root { --bg: #070b14; --panel: #0f172a; --card: #182338; --line: #293856; --ink: #f8fafc; --muted: #94a3b8; --red: #ef4444; --green: #10b981; --cyan: #22d3ee; --amber: #f59e0b; --purple: #a78bfa; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 48px; }
-  header { background: linear-gradient(125deg, #0b1120 0%, #7f1d1d 55%, #1e3a8a 100%); padding: 20px 22px; border-bottom: 1px solid rgba(255,255,255,.12); }
-  .wrap { max-width: 1220px; margin: 0 auto; padding: 0 18px; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 48px; }
+  header { background: linear-gradient(125deg, #090f1f 0%, #7f1d1d 52%, #172554 100%); padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,.14); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
   .hrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  h1 { font-size: 1.4rem; font-weight: 800; }
-  .sub { font-size: .84rem; color: rgba(255,255,255,.84); margin-top: 3px; }
-  .pill { font-size: .73rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.28); }
-  .grid { display: grid; grid-template-columns: .95fr 1.25fr; gap: 16px; margin-top: 18px; }
-  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-  .card h2 { font-size: 1rem; margin-bottom: 10px; color: #67e8f9; display: flex; justify-content: space-between; align-items: center; }
-  .phone-screen { background: #070b14; border: 2px solid var(--line); border-radius: 18px; padding: 16px; min-height: 290px; display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; }
-  .msg { padding: 10px 13px; border-radius: 12px; font-size: .86rem; line-height: 1.55; max-width: 92%; }
+  h1 { font-size: 1.32rem; font-weight: 800; letter-spacing: -.2px; }
+  .sub { font-size: .82rem; color: rgba(255,255,255,.85); margin-top: 3px; }
+  .pill { font-size: .72rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.26); }
+  .pill.live { background: rgba(16,185,129,.22); border-color: #34d399; color: #a7f3d0; }
+  .pill.fallback { background: rgba(245,158,11,.22); border-color: #fbbf24; color: #fde68a; }
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 15px; }
+  @media (max-width: 960px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .kpi-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .kpi-val { font-size: 1.28rem; font-weight: 800; margin-top: 4px; color: #f8fafc; }
+  .kpi-sub { font-size: .73rem; color: #93c5fd; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: .98fr 1.22fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h2 { font-size: .98rem; margin-bottom: 10px; color: #67e8f9; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fsm-bar { background: #060a13; border: 1px solid var(--line); border-radius: 11px; padding: 10px 11px; margin-bottom: 10px; }
+  .fsm-steps { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .fsm-step { font-size: .68rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #131c2e; color: #64748b; border: 1px solid #1e293b; transition: all .18s; }
+  .fsm-step.active { background: rgba(34,211,238,.18); color: #67e8f9; border-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,.22); }
+  .fsm-step.sos.active { background: rgba(239,68,68,.28); color: #fecaca; border-color: #ef4444; box-shadow: 0 0 12px rgba(239,68,68,.4); }
+  .fsm-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: .72rem; color: #94a3b8; margin-top: 7px; font-family: ui-monospace, monospace; }
+  .phone-screen { background: #050811; border: 2px solid var(--line); border-radius: 16px; padding: 14px; min-height: 255px; display: flex; flex-direction: column; gap: 9px; max-height: 320px; overflow-y: auto; }
+  .msg { padding: 9px 12px; border-radius: 11px; font-size: .84rem; line-height: 1.52; max-width: 93%; }
   .msg.caller { align-self: flex-end; background: #1d4ed8; color: #fff; }
   .msg.agent { align-self: flex-start; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
-  .msg.sos { align-self: flex-start; background: rgba(127,29,29,.7); border: 2px solid var(--red); color: #fee2e2; font-weight: 700; }
-  .row { display: flex; gap: 8px; margin-top: 10px; }
-  input[type="text"] { flex: 1; background: var(--card); border: 1px solid var(--line); color: #fff; border-radius: 9px; padding: 10px 12px; font: inherit; font-size: .88rem; }
-  .btn { background: var(--cyan); color: #052e2b; border: none; padding: 9px 14px; border-radius: 9px; font-weight: 800; font-size: .84rem; cursor: pointer; }
+  .msg.sos { align-self: flex-start; background: rgba(127,29,29,.78); border: 2px solid var(--red); color: #fee2e2; font-weight: 700; }
+  .msg.sys { align-self: center; background: rgba(167,139,250,.14); border: 1px dashed #8b5cf6; color: #ddd6fe; font-size: .75rem; padding: 5px 10px; }
+  .row { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap; }
+  input[type="text"] { flex: 1; min-width: 200px; background: var(--card); border: 1px solid var(--line); color: #fff; border-radius: 9px; padding: 9px 12px; font: inherit; font-size: .86rem; }
+  .btn { background: var(--cyan); color: #042f2e; border: none; padding: 9px 13px; border-radius: 9px; font-weight: 800; font-size: .82rem; cursor: pointer; }
   .btn-red { background: var(--red); color: #fff; }
-  .btn-ghost { background: var(--card); color: #e2e8f0; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; font-size: .78rem; font-weight: 700; cursor: pointer; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .ticket { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; font-size: .82rem; }
-  .ticket.CRITICAL_999 { border-left-color: var(--red); background: rgba(127,29,29,.28); }
+  .btn-amber { background: rgba(245,158,11,.18); color: #fde68a; border: 1px solid #f59e0b; padding: 8px 11px; border-radius: 9px; font-size: .78rem; font-weight: 800; cursor: pointer; }
+  .btn-ghost { background: var(--card); color: #e2e8f0; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; font-size: .76rem; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  .btn-ghost:hover { border-color: #38bdf8; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .ticket { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 11px; padding: 12px 14px; margin-bottom: 10px; font-size: .81rem; }
+  .ticket.CRITICAL_999 { border-left-color: var(--red); background: rgba(127,29,29,.26); }
   .ticket.HIGH { border-left-color: var(--amber); }
-  .mono { font-family: ui-monospace, monospace; font-size: .72rem; color: #94a3b8; margin-top: 5px; word-break: break-all; }
+  .dispatch-box { margin-top: 7px; padding: 8px 10px; background: rgba(15,23,42,.72); border: 1px solid #283652; border-radius: 8px; font-size: .76rem; color: #cbd5e1; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .7rem; color: #94a3b8; margin-top: 5px; word-break: break-all; }
 </style>
 </head>
 <body>
 <header>
   <div class="wrap hrow">
     <div>
-      <h1>📞 CivicVoice HK — Elderly Building-Safety Voice AI Hotline</h1>
-      <div class="sub">Twilio Voice AI Hackathon (Track 1 · US$30,000) · Live Twilio <code>&lt;ConversationRelay&gt;</code> WebSocket + Cantonese/English 999 Safety Gate</div>
+      <h1>📞 CivicVoice HK v2.0 — Elderly Building-Safety Voice AI &amp; Statutory Dispatch</h1>
+      <div class="sub">Twilio Voice AI Hackathon (Track 1 · US$30,000) · Live Native <code>&lt;ConversationRelay&gt;</code> WebSocket + Multi-Turn FSM + Cap. 123 Audit Chain</div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+      <span id="wsBadge" class="pill">🔌 Connecting /ws...</span>
       <span class="pill">TwiML: POST /twiml</span>
-      <span class="pill">WS: /ws (RFC 6455)</span>
-      <span class="pill">Cap. 123 MBIS + 999 Gate</span>
+      <span class="pill">Cap. 123 / 344 / 572 / 618</span>
     </div>
   </div>
 </header>
 
 <main class="wrap">
+  <!-- Enterprise Property-Management ROI KPI Strip -->
+  <section class="kpi-strip" aria-label="Enterprise ROI KPIs">
+    <div class="kpi">
+      <div class="kpi-label"><span>🤖 Autonomous Resolution</span><span>FSM v2.0</span></div>
+      <div class="kpi-val" id="kpiAutoRate">100%</div>
+      <div class="kpi-sub" id="kpiAutoSub">Multi-turn slot-fill + contractor dispatch</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>⚡ Avg Triage Latency</span><span>SLA &lt;50ms</span></div>
+      <div class="kpi-val" id="kpiLatency" style="color:#34d399">1.4 ms</div>
+      <div class="kpi-sub">Zero-LLM delay on 999 life-safety gate</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>💰 Property-Mgmt Savings</span><span>ROI</span></div>
+      <div class="kpi-val" id="kpiSavings" style="color:#67e8f9">HK$ 6,585</div>
+      <div class="kpi-sub" id="kpiSavingsSub">Call-center time + avoided liability</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">
+        <span>🔐 SHA-256 Audit Ledger</span>
+        <button class="btn-ghost" style="padding:2px 7px;font-size:.68rem" onclick="verifyChainNow()">Verify</button>
+      </div>
+      <div class="kpi-val" id="kpiLedger" style="color:#34d399">VERIFIED ✓</div>
+      <div class="kpi-sub" id="kpiLedgerSub">Block #1 · Tamper-evident hash chain</div>
+    </div>
+  </section>
+
   <div class="grid">
+    <!-- Left: Live Real-WebSocket Multi-Turn Phone Simulator -->
     <section class="card">
-      <h2>📱 Live Phone Call Simulator <button class="btn-ghost" onclick="toggleMic(this)">🎤 Speak Cantonese/EN</button></h2>
+      <h2>
+        <span>📱 Live Phone Simulator (Twilio ConversationRelay WS)</span>
+        <span style="display:flex;gap:6px">
+          <button class="btn-ghost" onclick="resetCallSession()">🔄 New Call</button>
+          <button class="btn-ghost" onclick="toggleMic(this)">🎤 Speak 粵/EN</button>
+        </span>
+      </h2>
+
+      <!-- Multi-Turn FSM State Indicator -->
+      <div class="fsm-bar">
+        <div class="fsm-steps" id="fsmSteps">
+          <span class="fsm-step active" data-state="GREETING">1. GREETING</span>
+          <span style="color:#475569;font-size:.72rem">→</span>
+          <span class="fsm-step" data-state="DEFECT_INTAKE">2. DEFECT_INTAKE</span>
+          <span style="color:#475569;font-size:.72rem">→</span>
+          <span class="fsm-step" data-state="LOCATION_CLARIFY">3. LOCATION_CLARIFY</span>
+          <span style="color:#475569;font-size:.72rem">→</span>
+          <span class="fsm-step" data-state="DISPATCH_CONFIRMED">4. DISPATCH_CONFIRMED</span>
+          <span style="color:#475569;font-size:.72rem">|</span>
+          <span class="fsm-step sos" data-state="EMERGENCY_999">🚨 EMERGENCY_999</span>
+        </div>
+        <div class="fsm-meta">
+          <span id="metaCallSid">CallSID: --</span>
+          <span id="metaTurn">Turns: 0 · Lang: zh-HK (Switches: 0)</span>
+          <span id="metaBarge">Barge-Ins: 0</span>
+        </div>
+      </div>
+
       <div class="phone-screen" id="chat">
-        <div class="msg agent">你好，歡迎致電安居聲線 CivicVoice HK 免費長者樓宇安全熱線！唔使填表，直接講廣東話或英文話我知屋企有冇滲水、石屎剝落或者安全問題就得。</div>
+        <div class="msg agent">你好，歡迎致電安居聲線 CivicVoice HK 免費長者樓宇安全熱線！唔使填表，直接講廣東話或英文話我知屋企有冇滲水、石屎剝落或者安全問題（如果漏講地址，我會一步步溫柔問返您）。</div>
       </div>
+
       <div class="row">
-        <input id="inp" type="text" placeholder="Type or click a live caller scenario below...">
-        <button class="btn" onclick="sendTurn()">Send Call Turn</button>
+        <input id="inp" type="text" placeholder="Speak or type multi-turn Cantonese / English utterance...">
+        <button class="btn" onclick="sendTurn()">Send Turn</button>
+        <button class="btn-amber" onclick="simulateBargeIn()" title="Send Twilio ConversationRelay {type:'interrupt'} barge-in frame">⚡ Simulate Barge-In Interrupt</button>
       </div>
+
+      <div style="margin-top:9px;font-size:.73rem;color:#94a3b8;font-weight:700">🎯 Multi-Turn Elderly Slot-Filling &amp; Statutory Scenarios:</div>
       <div class="chips">
-        <button class="btn-ghost" onclick="preset('我住旺角8樓C室，天花滲水仲發晒霉，樓上又唔肯開門！')">💧 旺角天花滲水 (Cantonese)</button>
-        <button class="btn-ghost" onclick="preset('My flat in Wan Chai 5/F has concrete spalling with rusty rebar on the balcony soffit.')">🧱 Concrete Spalling (English)</button>
-        <button class="btn-ghost" onclick="preset('紅磡後樓梯防煙門壞咗仲堆滿雜物，長者走火好危險！')">🚪 Fire Exit Blocked</button>
-        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！深水埗廚房聞到好大陣煤氣味，頭好暈！')">🚨 Test 999 Gate: Gas Leak!</button>
+        <button class="btn-ghost" style="border-color:#38bdf8" onclick="preset('姑娘你好，我屋企廚房天花石屎剝落見埋生鏽鋼筋，但係我好緊張唔記得講地址！')">👵 Turn 1 (No Address): 石屎剝落漏講地址</button>
+        <button class="btn-ghost" style="border-color:#a78bfa" onclick="preset('Hello, grandson speaking in English now — our flat is Sham Shui Po, 6/F Flat B.')">📍 Turn 2 (Switch EN + Fill Slot): Sham Shui Po 6/F Flat B</button>
+        <button class="btn-ghost" onclick="preset('我住旺角8樓C室，天花滲水仲發晒霉，樓上又唔肯開門！')">💧 旺角8樓C室滲水 (1-Turn)</button>
+        <button class="btn-ghost" onclick="preset('My flat in Wan Chai 5/F has concrete spalling with rusty rebar on the balcony soffit.')">🧱 Wan Chai 5/F Spalling (EN)</button>
+        <button class="btn-ghost" onclick="preset('紅磡後樓梯防煙門壞咗仲堆滿雜物，長者走火好危險！')">🚪 紅磡防煙門阻塞</button>
+        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！深水埗廚房聞到好大陣煤氣漏氣味，頭好暈！')">🚨 Test 999 Gate: Gas Leak!</button>
       </div>
-      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#070b14;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
-        <div style="font-size:.77rem;color:#cbd5e1"><strong>☎️ DTMF Keypad (Press 9 = Instant 999 Override):</strong></div>
+
+      <div style="margin-top:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#050811;border:1px solid var(--line);border-radius:10px;padding:9px 12px">
+        <div style="font-size:.76rem;color:#cbd5e1"><strong>☎️ DTMF Keypad (Twilio <code>dtmf</code> Wire Frame · 9 = 999 SOS):</strong></div>
         <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="btn-ghost" onclick="pressDtmf('1')">1 粵語</button>
           <button class="btn-ghost" onclick="pressDtmf('2')">2 EN</button>
           <button class="btn-ghost btn-red" onclick="pressDtmf('9')">9 🚨 999 SOS</button>
         </div>
       </div>
-      <div style="margin-top:10px;background:#050811;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
-        <div style="font-size:.72rem;font-weight:800;color:#67e8f9;margin-bottom:5px">🔌 LIVE TWILIO &lt;ConversationRelay&gt; WIRE PROTOCOL INSPECTOR</div>
-        <pre id="wireLog" style="font-family:ui-monospace,monospace;font-size:.7rem;color:#94a3b8;max-height:110px;overflow:auto;white-space:pre-wrap">{"type":"setup","callSid":"CA-CIVICVOICE-LIVE","transcriptionLanguage":"yue-Hant-HK"}</pre>
+
+      <div style="margin-top:10px;background:#04070f;border:1px solid var(--line);border-radius:10px;padding:9px 12px">
+        <div style="font-size:.71rem;font-weight:800;color:#67e8f9;margin-bottom:4px;display:flex;justify-content:space-between">
+          <span>🔌 LIVE TWILIO &lt;ConversationRelay&gt; RFC 6455 WIRE INSPECTOR</span>
+          <span id="transportLabel" style="color:#34d399">WebSocket /ws</span>
+        </div>
+        <pre id="wireLog" style="font-family:ui-monospace,monospace;font-size:.69rem;color:#94a3b8;max-height:115px;overflow:auto;white-space:pre-wrap"></pre>
       </div>
     </section>
 
+    <!-- Right: Live HK District Map, Auto-Dispatched Crews & Cap. 123 Notice Exporter -->
     <section class="card">
-      <h2>🗺️ Hong Kong Aging-Tenement Live Safety Map &amp; Dispatch Ledger <button class="btn-ghost" onclick="loadTickets()">↻ Refresh</button></h2>
+      <h2>
+        <span>🗺️ Hong Kong 18-District Safety Map &amp; Contractor Dispatch Ledger</span>
+        <button class="btn-ghost" onclick="loadTickets()">↻ Refresh</button>
+      </h2>
       <svg id="hkMap" viewBox="0 0 540 185" style="width:100%;border-radius:10px;border:1px solid var(--line);background:#071224;margin-bottom:12px">
-        <!-- Stylized Hong Kong Kowloon + HK Island shoreline -->
         <path d="M25,35 L180,22 L330,28 L490,48 L475,92 L355,98 L255,108 L155,102 L45,88 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
         <path d="M130,132 L265,124 L425,134 L455,168 L280,174 L145,164 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
         <text x="270" y="118" text-anchor="middle" font-size="9" fill="#38bdf8" letter-spacing="3">VICTORIA HARBOUR</text>
+        <text x="72" y="48" font-size="8" fill="#64748b">Tsuen Wan 荃灣</text>
         <text x="152" y="54" font-size="8.5" fill="#94a3b8">Sham Shui Po 深水埗</text>
         <text x="225" y="72" font-size="8.5" fill="#94a3b8">Mong Kok 旺角</text>
         <text x="305" y="84" font-size="8.5" fill="#94a3b8">Hung Hom 紅磡</text>
         <text x="405" y="76" font-size="8.5" fill="#94a3b8">Kwun Tong 觀塘</text>
-        <text x="242" y="150" font-size="8.5" fill="#94a3b8">Wan Chai 灣仔</text>
+        <text x="165" y="152" font-size="8" fill="#64748b">Central 中環</text>
+        <text x="246" y="150" font-size="8.5" fill="#94a3b8">Wan Chai 灣仔</text>
+        <text x="348" y="152" font-size="8" fill="#64748b">North Point 北角</text>
         <g id="mapPins"></g>
       </svg>
       <div id="tickets"></div>
@@ -101,30 +191,208 @@
 </main>
 
 <script>
+let ws = null;
+let wsReady = false;
+let currentCallSid = makeCallSid();
+let lastSpokenReply = '';
+let localSession = {
+  state: 'GREETING',
+  turnCount: 0,
+  lang: 'zh-HK',
+  languageSwitches: 0,
+  interruptCount: 0,
+};
+
+function makeCallSid() {
+  return 'CA-LIVE-' + Math.random().toString(16).slice(2, 8).toUpperCase();
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function updateFsmUi(snap) {
+  if (!snap) return;
+  localSession = { ...localSession, ...snap };
+  document.querySelectorAll('#fsmSteps .fsm-step').forEach((el) => {
+    el.classList.toggle('active', el.getAttribute('data-state') === localSession.state);
+  });
+  document.getElementById('metaCallSid').textContent = 'CallSID: ' + (localSession.callSid || currentCallSid);
+  document.getElementById('metaTurn').textContent =
+    `Turns: ${localSession.turnCount || 0} · Lang: ${localSession.lang || 'zh-HK'} (Switches: ${localSession.languageSwitches || 0})`;
+  document.getElementById('metaBarge').textContent = `Barge-Ins: ${localSession.interruptCount || 0}`;
+}
+
+function updateKpiStrip(kpis, integrity) {
+  if (kpis) {
+    document.getElementById('kpiAutoRate').textContent = `${kpis.autonomousResolutionRatePct}%`;
+    document.getElementById('kpiAutoSub').textContent =
+      `${kpis.totalTickets} active tickets · ${kpis.totalHandleTimeSavedMinutes}m agent time saved`;
+    document.getElementById('kpiLatency').textContent = `${kpis.avgTriageLatencyMs} ms`;
+    document.getElementById('kpiSavings').textContent =
+      'HK$ ' + Number(kpis.totalPropertyMgmtSavingsHkd || 0).toLocaleString('en-US');
+    document.getElementById('kpiSavingsSub').textContent =
+      `Hotline HK$${Number(kpis.totalCallCenterSavingsHkd || 0).toLocaleString('en-US')} + Risk Avoided HK$${Number(kpis.totalAvoidedLiabilityHkd || 0).toLocaleString('en-US')}`;
+  }
+  const ok = integrity ? integrity.valid : (kpis ? kpis.ledgerVerified : true);
+  const height = integrity ? integrity.totalEntries : (kpis ? kpis.ledgerHeight : 1);
+  const head = (integrity?.headHash || kpis?.ledgerHeadHash || '').slice(0, 12);
+  const ledgerEl = document.getElementById('kpiLedger');
+  ledgerEl.textContent = ok ? 'VERIFIED ✓' : 'TAMPER ALERT ✗';
+  ledgerEl.style.color = ok ? '#34d399' : '#ef4444';
+  document.getElementById('kpiLedgerSub').textContent =
+    `Height #${height} · Head ${head ? head + '…' : 'genesis'}`;
+}
+
+function setWsBadge(connected) {
+  wsReady = connected;
+  const b = document.getElementById('wsBadge');
+  const t = document.getElementById('transportLabel');
+  if (connected) {
+    b.textContent = '🟢 LIVE WS /ws (RFC 6455)';
+    b.className = 'pill live';
+    if (t) { t.textContent = 'Native WebSocket /ws'; t.style.color = '#34d399'; }
+  } else {
+    b.textContent = '🟡 HTTP Fallback (/api/simulate-turn)';
+    b.className = 'pill fallback';
+    if (t) { t.textContent = 'HTTP Fallback Mode'; t.style.color = '#fbbf24'; }
+  }
+}
+
+function connectRelayWebSocket() {
+  try {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      ws.close();
+    }
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws?client=simulator`);
+    ws.onopen = () => {
+      setWsBadge(true);
+      const setupFrame = {
+        type: 'setup',
+        callSid: currentCallSid,
+        transcriptionLanguage: 'yue-Hant-HK',
+        ttsLanguage: 'yue-Hant-HK',
+      };
+      ws.send(JSON.stringify(setupFrame));
+      logWire('WS TX -> /ws', setupFrame);
+    };
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === 'text') {
+        logWire('WS RX <- /ws', msg);
+        lastSpokenReply = msg.token || '';
+        const isSos = /999|SOS-999|即時生命危險|life-safety hazard/i.test(lastSpokenReply);
+        addMsg(lastSpokenReply, isSos ? 'sos' : 'agent');
+        speakTts(lastSpokenReply, /[\u4e00-\u9fff]/.test(lastSpokenReply) ? 'zh-HK' : 'en-US');
+        loadTickets();
+      } else if (msg.type === 'session_state') {
+        if (msg.session) updateFsmUi(msg.session);
+        if (msg.kpis) updateKpiStrip(msg.kpis, null);
+      }
+    };
+    ws.onclose = () => setWsBadge(false);
+    ws.onerror = () => setWsBadge(false);
+  } catch {
+    setWsBadge(false);
+  }
+}
+
+function speakTts(text, lang) {
+  if (!('speechSynthesis' in window) || !text) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang || 'zh-HK';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch {}
+}
+
 async function sendTurn(override) {
   const inp = document.getElementById('inp');
   const txt = (override || inp.value).trim();
   if (!txt) return;
   inp.value = '';
   addMsg(txt, 'caller');
-  logWire('IN  <- Twilio', { type: 'prompt', voicePrompt: txt });
+
+  const promptFrame = { type: 'prompt', voicePrompt: txt, last: true };
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    logWire('WS TX -> /ws', promptFrame);
+    ws.send(JSON.stringify(promptFrame));
+    return;
+  }
+
+  // Seamless HTTP fallback if WebSocket is disconnected
+  logWire('HTTP TX -> /api/simulate-turn', { callSid: currentCallSid, ...promptFrame });
   const res = await fetch('/api/simulate-turn', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ utterance: txt })
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callSid: currentCallSid, utterance: txt }),
   });
   const data = await res.json();
-  logWire('OUT -> Twilio', { type: 'text', token: data.reply.slice(0, 72) + '...', last: true, action: data.action });
-  addMsg(data.reply, data.action === 'escalate_999' ? 'sos' : 'agent');
-  if ('speechSynthesis' in window) {
-    const u = new SpeechSynthesisUtterance(data.reply);
-    u.lang = data.lang === 'zh-HK' ? 'zh-HK' : 'en-US';
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-  }
+  logWire('HTTP RX <-', { type: 'text', token: (data.reply || '').slice(0, 76) + '...', last: true, fsmState: data.fsmState });
+  lastSpokenReply = data.reply || '';
+  addMsg(lastSpokenReply, data.action === 'escalate_999' ? 'sos' : 'agent');
+  if (data.session) updateFsmUi(data.session);
+  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  speakTts(lastSpokenReply, data.lang === 'zh-HK' ? 'zh-HK' : 'en-US');
   loadTickets();
 }
-function preset(t){ sendTurn(t); }
-function addMsg(t, cls){
+
+async function simulateBargeIn() {
+  if ('speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch {}
+  }
+  const snippet = (lastSpokenReply || '系統語音播報中...').slice(0, 36);
+  const interruptFrame = {
+    type: 'interrupt',
+    utteranceUntilInterrupt: snippet,
+    durationUntilInterruptMs: 840,
+  };
+  addMsg(`⚡ [Caller Barge-In Interrupt] TTS halted at "${snippet}..." — listening to caller immediately`, 'sys');
+
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    logWire('WS TX -> /ws', interruptFrame);
+    ws.send(JSON.stringify(interruptFrame));
+    return;
+  }
+  const res = await fetch('/api/simulate-interrupt', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callSid: currentCallSid, ...interruptFrame }),
+  });
+  const data = await res.json();
+  if (data.session) updateFsmUi(data.session);
+  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+}
+
+function resetCallSession() {
+  if ('speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch {}
+  }
+  currentCallSid = makeCallSid();
+  localSession = { callSid: currentCallSid, state: 'GREETING', turnCount: 0, lang: 'zh-HK', languageSwitches: 0, interruptCount: 0 };
+  updateFsmUi(localSession);
+  document.getElementById('chat').innerHTML =
+    '<div class="msg agent">已開啟新來電（' + escHtml(currentCallSid) + '）！請直接講廣東話或英文說明樓宇安全問題；如未講地址，系統會自動進入多輪追問（LOCATION_CLARIFY）。</div>';
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    const setupFrame = { type: 'setup', callSid: currentCallSid, transcriptionLanguage: 'yue-Hant-HK' };
+    ws.send(JSON.stringify(setupFrame));
+    logWire('WS TX -> /ws', setupFrame);
+  } else {
+    connectRelayWebSocket();
+  }
+}
+
+function preset(t) { sendTurn(t); }
+
+function addMsg(t, cls) {
   const box = document.getElementById('chat');
   const d = document.createElement('div');
   d.className = 'msg ' + cls;
@@ -132,68 +400,136 @@ function addMsg(t, cls){
   box.appendChild(d);
   box.scrollTop = box.scrollHeight;
 }
-function toggleMic(btn){
+
+function toggleMic(btn) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('SpeechRecognition unavailable in this browser; use text buttons.'); return; }
-  const r = new SR(); r.lang = 'zh-HK';
+  if (!SR) { alert('SpeechRecognition unavailable in this browser; use scenario buttons or text input.'); return; }
+  const r = new SR();
+  r.lang = localSession.lang === 'en-HK' ? 'en-US' : 'zh-HK';
   btn.textContent = '🔴 Listening...';
-  r.onresult = (e) => { btn.textContent = '🎤 Speak Cantonese/EN'; sendTurn(e.results[0][0].transcript); };
-  r.onerror = () => { btn.textContent = '🎤 Speak Cantonese/EN'; };
+  r.onresult = (e) => { btn.textContent = '🎤 Speak 粵/EN'; sendTurn(e.results[0][0].transcript); };
+  r.onerror = () => { btn.textContent = '🎤 Speak 粵/EN'; };
   r.start();
 }
+
 function logWire(dir, obj) {
   const el = document.getElementById('wireLog');
   if (!el) return;
-  el.textContent = `[${new Date().toTimeString().slice(0,8)}] ${dir} ${JSON.stringify(obj)}\n` + el.textContent;
+  el.textContent = `[${new Date().toTimeString().slice(0, 8)}] ${dir} ${JSON.stringify(obj)}\n` + el.textContent;
 }
+
 function playDtmfTone(digit) {
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
-    const map = { '1':[697,1209], '2':[697,1336], '9':[852,1477] };
+    const map = { '1': [697, 1209], '2': [697, 1336], '9': [852, 1477] };
     const [f1, f2] = map[digit] || [770, 1336];
-    [f1, f2].forEach(f => {
-      const o = ac.createOscillator(); const g = ac.createGain();
-      o.frequency.value = f; g.gain.value = 0.08;
-      o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.16);
+    [f1, f2].forEach((f) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.frequency.value = f;
+      g.gain.value = 0.08;
+      o.connect(g);
+      g.connect(ac.destination);
+      o.start();
+      o.stop(ac.currentTime + 0.16);
     });
   } catch {}
 }
-function pressDtmf(d) {
+
+async function pressDtmf(d) {
   playDtmfTone(d);
-  logWire('IN  <- Twilio', { type: 'dtmf', digit: d });
-  if (d === '9') {
-    preset('救命呀！按 9 字緊急鍵：深水埗大廈即時煤氣／塌落危險！');
-  } else {
-    const msg = d === '1' ? '已切換至廣東話語音模式，請直接講出屋企情況。' : 'Switched to English voice mode. Please describe the building safety issue.';
-    addMsg(msg, 'agent');
-    logWire('OUT -> Twilio', { type: 'text', token: msg, last: true });
+  const dtmfFrame = { type: 'dtmf', digit: d };
+  addMsg(`[DTMF Keypad Pressed: ${d}]`, 'caller');
+
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    logWire('WS TX -> /ws', dtmfFrame);
+    ws.send(JSON.stringify(dtmfFrame));
+    return;
   }
+
+  logWire('HTTP TX -> /api/simulate-turn', { callSid: currentCallSid, dtmf: d });
+  const res = await fetch('/api/simulate-turn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callSid: currentCallSid, dtmf: d }),
+  });
+  const data = await res.json();
+  addMsg(data.reply, data.action === 'escalate_999' ? 'sos' : 'agent');
+  if (data.session) updateFsmUi(data.session);
+  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  loadTickets();
 }
-const COORDS = { '深水埗':[185,62], 'Sham Shui Po':[185,62], '旺角':[242,80], 'Mong Kok':[242,80], '紅磡':[322,92], 'Hung Hom':[322,92], '觀塘':[420,84], 'Kwun Tong':[420,84], '灣仔':[262,158], 'Wan Chai':[262,158] };
-async function loadTickets(){
+
+async function verifyChainNow() {
+  const res = await fetch('/api/ledger/verify');
+  const data = await res.json();
+  updateKpiStrip(null, data.integrity);
+  addMsg(
+    data.integrity.valid
+      ? `🔐 Cryptographic Audit Chain VERIFIED ✓ (${data.integrity.totalEntries} SHA-256 linked blocks, head ${data.integrity.headHash.slice(0, 16)}…)`
+      : `🚨 Audit Chain Tamper Detected at block #${data.integrity.brokenAtIndex}: ${data.integrity.reason}`,
+    'sys'
+  );
+}
+
+const COORDS = {
+  '深水埗': [175, 62], 'Sham Shui Po': [175, 62],
+  '旺角': [242, 80], 'Mong Kok': [242, 80],
+  '紅磡': [322, 92], 'Hung Hom': [322, 92], '土瓜灣': [330, 82],
+  '觀塘': [420, 84], 'Kwun Tong': [420, 84],
+  '荃灣': [85, 58], 'Tsuen Wan': [85, 58],
+  '灣仔': [262, 158], 'Wan Chai': [262, 158],
+  '中環': [182, 158], 'Central': [182, 158],
+  '北角': [362, 158], 'North Point': [362, 158],
+};
+
+async function loadTickets() {
   const res = await fetch('/api/tickets');
   const data = await res.json();
+  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+
   const pins = document.getElementById('mapPins');
   if (pins) {
-    pins.innerHTML = data.tickets.slice(0, 10).map((t, i) => {
-      const [cx, cy] = COORDS[t.district] || [220 + (i*17)%160, 75];
+    pins.innerHTML = data.tickets.slice(0, 14).map((t, i) => {
+      const [cx, cy] = COORDS[t.district] || [215 + (i * 23) % 165, 76];
       const col = t.escalatedTo999 ? '#ef4444' : (t.severity === 'HIGH' ? '#f59e0b' : '#22d3ee');
-      return `<circle cx="${cx}" cy="${cy}" r="${t.escalatedTo999?11:7}" fill="${col}" fill-opacity="0.32"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
+      return `<circle cx="${cx}" cy="${cy}" r="${t.escalatedTo999 ? 11 : 7}" fill="${col}" fill-opacity="0.32"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
     }).join('');
   }
-  document.getElementById('tickets').innerHTML = data.tickets.map(t => `
-    <div class="ticket ${t.severity}">
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <strong>${t.id} · ${t.category}</strong>
-        <span style="font-weight:800;color:${t.escalatedTo999?'#fca5a5':'#34d399'}">${t.escalatedTo999 ? '🚨 999 ESCALATED' : `SLA ${t.slaHours}h · ${t.severity}`}</span>
+
+  document.getElementById('tickets').innerHTML = data.tickets.map((t) => {
+    const d = t.dispatch || {};
+    const roi = d.roi || {};
+    const noticeUrl = `/api/tickets/${encodeURIComponent(t.id)}/notice`;
+    return `
+      <div class="ticket ${escHtml(t.severity)}">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+          <strong>${escHtml(t.id)} · ${escHtml(t.category)}</strong>
+          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:.69rem;padding:2px 7px;border-radius:5px;background:#0f172a;border:1px solid #334155;color:#cbd5e1">${escHtml(t.fsmState || 'DISPATCH_CONFIRMED')}</span>
+            <span style="font-weight:800;color:${t.escalatedTo999 ? '#fca5a5' : '#34d399'}">${t.escalatedTo999 ? '🚨 999 ESCALATED' : `SLA ${escHtml(t.slaHours)}h · ${escHtml(t.severity)}`}</span>
+            <a class="btn-ghost" style="padding:3px 8px;font-size:.71rem;border-color:#38bdf8;color:#67e8f9" href="${noticeUrl}" target="_blank" rel="noopener">📄 Print Cap. 123 Notice</a>
+          </span>
+        </div>
+        <div style="color:#cbd5e1;margin-top:5px">"${escHtml(t.transcript)}"</div>
+        <div style="color:#93c5fd;margin-top:4px;font-size:.75rem">📍 ${escHtml(t.district)} (${escHtml(t.unit)}) · ⚖️ ${escHtml(t.statutoryRef)}</div>
+        ${d.dispatchId ? `
+        <div class="dispatch-box">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <span>👷 <strong>${escHtml(d.contractorNameZh || d.contractorName)}</strong> (<code>${escHtml(d.regLicense)}</code>)</span>
+            <span style="color:#34d399;font-weight:700">ETA ${escHtml(d.etaMinutes)}m · Saved HK$${Number(roi.totalNetSavingsHkd || 0).toLocaleString('en-US')}</span>
+          </div>
+          <div style="color:#94a3b8;margin-top:2px;font-size:.72rem">Order ${escHtml(d.dispatchId)} (${escHtml(d.dispatchStatus)}) · Est. Works HK$${Number(t.estRepairHkd || 0).toLocaleString('en-US')} · ${escHtml(d.crewLead)}</div>
+        </div>` : ''}
+        <div class="mono">Block #${escHtml(t.ledgerBlockIndex ?? 0)} · Voice SHA-256: ${escHtml(t.sha256)}${t.ledgerEntryHash ? ` · Chain: ${escHtml(t.ledgerEntryHash.slice(0, 20))}…` : ''}</div>
       </div>
-      <div style="color:#cbd5e1;margin-top:4px">"${t.transcript}"</div>
-      <div style="color:#93c5fd;margin-top:4px;font-size:.76rem">📍 ${t.district} (${t.unit}) · ⚖️ ${t.statutoryRef}</div>
-      <div class="mono">SHA-256 Voice Receipt: ${t.sha256}</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
-document.getElementById('inp').addEventListener('keydown', e => { if (e.key === 'Enter') sendTurn(); });
+
+document.getElementById('inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendTurn(); });
+updateFsmUi(localSession);
+connectRelayWebSocket();
 loadTickets();
 </script>
 </body>

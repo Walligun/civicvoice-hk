@@ -1,5 +1,5 @@
 /**
- * Deterministic Hong Kong Building-Safety & Emergency Triage Engine
+ * Deterministic Hong Kong Building-Safety & Emergency Triage Engine (v2.0)
  * Zero-hallucination safety escalation (Cap. 123 MBIS + 999 Life-Safety Gate)
  * Supports Cantonese (yue-Hant-HK) & English real-time phone calls via Twilio ConversationRelay.
  */
@@ -31,7 +31,7 @@ export const DEFECT_RULES = [
     severity: 'MEDIUM',
     slaHours: 48,
     statutoryRef: 'Building Management Ordinance (Cap. 344) / Joint Office Water Seepage Protocol',
-    keywords: /leak|seep|water|damp|ceiling\s*wet|mould|滲水|漏水|滴水|發霉|天花濕|水漬/i,
+    keywords: /leak|seep|water|damp|ceiling\s*wet|mould|mold|滲水|漏水|滴水|發霉|天花濕|水漬/i,
     zhName: '天花／外牆滲水及潮濕異常',
     enName: 'Water Seepage & Dampness Ingress',
     unitCostHkd: 2600,
@@ -43,7 +43,7 @@ export const DEFECT_RULES = [
     severity: 'HIGH',
     slaHours: 12,
     statutoryRef: 'Fire Safety (Buildings) Ordinance (Cap. 572) — Means of Escape Clearance',
-    keywords: /stair|exit\s*block|fire\s*door|corridor|走火|防煙門|後樓梯|雜物阻塞|消防/i,
+    keywords: /stair|exit\s*block|fire\s*door|smoke\s*door|corridor|走火|防煙門|後樓梯|雜物阻塞|消防/i,
     zhName: '防煙門／走火通道安全隱患',
     enName: 'Fire Door / Means-of-Escape Obstruction',
     unitCostHkd: 1200,
@@ -64,17 +64,102 @@ export const DEFECT_RULES = [
   },
 ];
 
+export const DEFAULT_CARE_RULE = {
+  code: 'GEN-CARE-05',
+  severity: 'STANDARD',
+  slaHours: 72,
+  statutoryRef: 'Hong Kong Elderly Home Safety & Community Building Care Referral',
+  zhName: '一般家居維修及長者安全諮詢',
+  enName: 'General Home Safety & Maintenance Consultation',
+  unitCostHkd: 900,
+  nextActionZh: '我已經用廣東話幫您清楚記低晒，唔使寫表！社區支援義工同測量師會喺 72 小時內回電跟進。',
+  nextActionEn: 'Recorded clearly — no web forms required. Our community surveyor team will call back within 72 hours.',
+};
+
+const DISTRICT_ALIASES = [
+  { canonical: 'Sham Shui Po', pattern: /Sham\s*Shui\s*Po|深水埗|長沙灣|Cheung\s*Sha\s*Wan/i },
+  { canonical: 'Mong Kok', pattern: /Mong\s*Kok|Yau\s*Ma\s*Tei|Tai\s*Kok\s*Tsui|旺角|油麻地|大角咀|油尖旺/i },
+  { canonical: 'Wan Chai', pattern: /Wan\s*Chai|Causeway\s*Bay|灣仔|銅鑼灣/i },
+  { canonical: 'Hung Hom', pattern: /Hung\s*Hom|To\s*Kwa\s*Wan|Kowloon\s*City|紅磡|土瓜灣|九龍城/i },
+  { canonical: 'Kwun Tong', pattern: /Kwun\s*Tong|Ngau\s*Tau\s*Kok|觀塘|牛頭角|秀茂坪/i },
+  { canonical: 'Tsuen Wan', pattern: /Tsuen\s*Wan|荃灣/i },
+  { canonical: 'North Point', pattern: /North\s*Point|Chai\s*Wan|Shau\s*Kei\s*Wan|Eastern|北角|柴灣|筲箕灣|東區/i },
+  { canonical: 'Central & Western', pattern: /Central|Sheung\s*Wan|Sai\s*Ying\s*Pun|Kennedy\s*Town|中環|上環|西營盤|堅尼地城|中西區/i },
+  { canonical: 'Wong Tai Sin', pattern: /Wong\s*Tai\s*Sin|慈雲山|黃大仙/i },
+  { canonical: 'Sha Tin', pattern: /Sha\s*Tin|沙田|大圍/i },
+  { canonical: 'Kwai Tsing', pattern: /Kwai\s*Chung|Kwai\s*Tsing|Tsing\s*Yi|葵涌|葵青|青衣/i },
+  { canonical: 'Tuen Mun', pattern: /Tuen\s*Mun|屯門/i },
+  { canonical: 'Yuen Long', pattern: /Yuen\s*Long|元朗|天水圍/i },
+  { canonical: 'Tai Po', pattern: /Tai\s*Po|大埔/i },
+  { canonical: 'North District', pattern: /Sheung\s*Shui|Fanling|上水|粉嶺|北區/i },
+  { canonical: 'Southern', pattern: /Aberdeen|Ap\s*Lei\s*Chau|香港仔|鴨脷洲|南區/i },
+  { canonical: 'Sai Kung', pattern: /Sai\s*Kung|Tseung\s*Kwan\s*O|西貢|將軍澳/i },
+  { canonical: 'Islands', pattern: /Tung\s*Chung|Lantau|東涌|離島/i },
+  { canonical: 'Kowloon', pattern: /\bKowloon\b|九龍/i },
+];
+
 export function detectLanguage(text = '') {
-  return /[\u4e00-\u9fff]/.test(text) ? 'zh-HK' : 'en-HK';
+  const s = String(text || '').trim();
+  if (!s) return '';
+  return /[\u4e00-\u9fff]/.test(s) ? 'zh-HK' : 'en-HK';
+}
+
+export function normalizeCanonicalDistrict(rawDistrict = '') {
+  const s = String(rawDistrict || '');
+  for (const entry of DISTRICT_ALIASES) {
+    if (entry.pattern.test(s)) return entry.canonical;
+  }
+  return '';
 }
 
 export function extractBuildingAndUnit(text = '') {
-  const unitMatch = text.match(/(\d{1,2}\s*[\/F樓]\s*[A-H室]?|\bFlat\s+[A-H0-9]+\b|\bRoom\s+\d+\b|\b[A-H]室\b)/i);
-  const districtMatch = text.match(/(Kowloon|Mong\s*Kok|Sham\s*Shui\s*Po|Wan\s*Chai|Hung\s*Hom|Kwun\s*Tong|Tsuen\s*Wan|九龍|旺角|深水埗|灣仔|紅磡|觀塘|土瓜灣|荃灣)/i);
+  const src = String(text || '');
+
+  // Match floor + optional unit (e.g. "6樓B室", "8樓 C室", "6樓B", "6/F Flat B", "5/F", "3樓至4樓")
+  // or standalone unit with number/letter (e.g. "Flat 6B", "Unit 12A", "Room 304", "B室", "G/F", "地下大堂")
+  const floorOrUnitRegex =
+    /(\d{1,2}\s*樓(?:\s*(?:至|-)\s*\d{1,2}\s*樓)?(?:\s*[A-H]\s*室|\s*[A-H]\b|\s*室)?|\d{1,2}\s*\/F(?:\s*(?:至|-)\s*\d{1,2}\s*\/F)?(?:,?\s*(?:Flat|Unit|Room)\s+(?:\d{1,3}[A-Z]?|[A-H]\b)|\s*[A-H]\s*室)?|\b(?:Flat|Unit|Room)\s+(?:\d{1,3}[A-Z]?|[B-H]\b)|\b(?:Flat|Unit)\s+A\b|\b[A-H]\s*室|\bG\/F\b|地下大堂)/i;
+
+  let unitMatch = src.match(floorOrUnitRegex);
+  // Guard against lowercase English "flat a ..." article false positive
+  if (unitMatch && /^flat\s+a$/i.test(unitMatch[0]) && unitMatch[0] === unitMatch[0].toLowerCase()) {
+    unitMatch = null;
+  }
+
+  let matchedDistrictText = '';
+  let canonicalDistrict = '';
+  for (const entry of DISTRICT_ALIASES) {
+    const m = src.match(entry.pattern);
+    if (m) {
+      matchedDistrictText = m[0].trim();
+      canonicalDistrict = entry.canonical;
+      break;
+    }
+  }
+
   return {
     unit: unitMatch ? unitMatch[0].trim() : 'Pending confirmation',
-    district: districtMatch ? districtMatch[0].trim() : 'Hong Kong Aging Tenement',
+    district: matchedDistrictText || 'Pending confirmation',
+    canonicalDistrict: canonicalDistrict || '',
+    hasUnit: Boolean(unitMatch),
+    hasDistrict: Boolean(matchedDistrictText),
   };
+}
+
+export function isEmergencyUtterance(text = '') {
+  return EMERGENCY_PATTERNS.some((re) => re.test(String(text || '')));
+}
+
+export function matchDefectRule(text = '') {
+  const matched = DEFECT_RULES.find((r) => r.keywords.test(String(text || '')));
+  return { rule: matched || DEFAULT_CARE_RULE, isSpecificDefect: Boolean(matched) };
+}
+
+export function computeTicketSha256({ id, createdAt, code, district = '', unit = '', transcript }) {
+  return crypto
+    .createHash('sha256')
+    .update(`${id}|${createdAt}|${code}|${district}|${unit}|${transcript}`)
+    .digest('hex');
 }
 
 export function evaluateVoiceUtterance(utterance, session = {}) {
@@ -84,13 +169,18 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
   const timestamp = new Date().toISOString();
 
   // 1. HARD ZERO-HALLUCINATION LIFE-SAFETY ESCALATION GATE
-  const isEmergency = EMERGENCY_PATTERNS.some((re) => re.test(text));
-  if (isEmergency) {
+  if (isEmergencyUtterance(text)) {
     const ticketId = `SOS-999-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    const sha256 = crypto
-      .createHash('sha256')
-      .update(`${ticketId}|${timestamp}|${text}`)
-      .digest('hex');
+    const district = location.hasDistrict ? location.district : (session.knownDistrict || 'Hong Kong Aging Tenement');
+    const unit = location.hasUnit ? location.unit : (session.knownUnit || 'Pending confirmation');
+    const sha256 = computeTicketSha256({
+      id: ticketId,
+      createdAt: timestamp,
+      code: 'LIFE-SAFETY-999',
+      district,
+      unit,
+      transcript: text,
+    });
     const ticket = {
       id: ticketId,
       createdAt: timestamp,
@@ -99,8 +189,8 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
       code: 'LIFE-SAFETY-999',
       category: lang === 'zh-HK' ? '即時生命安全危機（氣體／火警／塌落／受困）' : 'CRITICAL LIFE-SAFETY EMERGENCY',
       statutoryRef: 'Immediate Hong Kong 999 Emergency Services Escalation (Zero AI Delay)',
-      district: location.district,
-      unit: location.unit,
+      district,
+      unit,
       transcript: text,
       slaHours: 0,
       estRepairHkd: 0,
@@ -111,28 +201,23 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
       lang === 'zh-HK'
         ? `婆婆／伯伯請冷靜！系統偵測到即時危險（可能涉及煤氣、火警或石屎塌落）。請立即離開現場到安全地方，我正為您接駁 999 緊急熱線並同步發送警報俾大廈管理處，記錄編號係 ${ticketId}。`
         : `Please stay calm and move to a safe area immediately. We detected a life-safety hazard. I am escalating straight to Hong Kong 999 emergency dispatch and alerting your building manager now. Reference ${ticketId}.`;
-    return { reply, ticket, action: 'escalate_999', lang };
+    return { reply, ticket, action: 'escalate_999', lang, location };
   }
 
   // 2. STRUCTURED BUILDING-SAFETY DEFECT CLASSIFICATION
-  const matched =
-    DEFECT_RULES.find((r) => r.keywords.test(text)) || {
-      code: 'GEN-CARE-05',
-      severity: 'STANDARD',
-      slaHours: 72,
-      statutoryRef: 'Hong Kong Elderly Home Safety & Community Building Care Referral',
-      zhName: '一般家居維修及長者安全諮詢',
-      enName: 'General Home Safety & Maintenance Consultation',
-      unitCostHkd: 900,
-      nextActionZh: '我已經用廣東話幫您清楚記低晒，唔使寫表！社區支援義工同測量師會喺 72 小時內回電跟進。',
-      nextActionEn: 'Recorded clearly — no web forms required. Our community surveyor team will call back within 72 hours.',
-    };
+  const { rule: matched } = matchDefectRule(text);
 
   const ticketId = `CV-${matched.code.split('-')[1]}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-  const sha256 = crypto
-    .createHash('sha256')
-    .update(`${ticketId}|${timestamp}|${matched.code}|${text}`)
-    .digest('hex');
+  const district = location.hasDistrict ? location.district : 'Hong Kong Aging Tenement';
+  const unit = location.unit;
+  const sha256 = computeTicketSha256({
+    id: ticketId,
+    createdAt: timestamp,
+    code: matched.code,
+    district,
+    unit,
+    transcript: text,
+  });
 
   const ticket = {
     id: ticketId,
@@ -142,8 +227,8 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
     code: matched.code,
     category: lang === 'zh-HK' ? matched.zhName : matched.enName,
     statutoryRef: matched.statutoryRef,
-    district: location.district,
-    unit: location.unit,
+    district,
+    unit,
     transcript: text,
     slaHours: matched.slaHours,
     estRepairHkd: matched.unitCostHkd,
@@ -156,7 +241,7 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
       ? `收到晒！我已經幫您將「${matched.zhName}」立咗案，編號係 ${ticketId}（已生成防篡改時間戳）。${matched.nextActionZh} 請問仲有冇其他單位位置或細節想我順手記低？`
       : `Got it! I logged your ${matched.enName} under ticket ${ticketId} with a tamper-evident timestamp. ${matched.nextActionEn} Would you like to add your exact floor or unit number?`;
 
-  return { reply, ticket, action: 'ticket_created', lang };
+  return { reply, ticket, action: 'ticket_created', lang, location };
 }
 
 /**

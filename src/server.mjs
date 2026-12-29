@@ -1,49 +1,120 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildConversationRelayTwiml, evaluateVoiceUtterance } from './triage.mjs';
+import { buildConversationRelayTwiml } from './triage.mjs';
 import { enhanceReplyWithByoLlm } from './llm-bridge.mjs';
-import { computeAcceptKey, decodeWsFrames, encodeWsTextFrame } from './ws-codec.mjs';
+import { createConversationFsm, FSM_STATES } from './conversation-fsm.mjs';
+import {
+  assignContractorAndRoi,
+  createAuditLedger,
+  computeEnterpriseKpis,
+  renderStatutoryNoticeHtml,
+} from './dispatch-engine.mjs';
+import {
+  computeAcceptKey,
+  decodeWsFrames,
+  encodeWsTextFrame,
+  encodeWsPongFrame,
+  encodeWsCloseFrame,
+} from './ws-codec.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 export function createCivicVoiceServer() {
-  const tickets = [
-    {
-      id: 'CV-SPALL-882A',
-      createdAt: '2026-12-29T08:12:00.000Z',
-      lang: 'zh-HK',
-      severity: 'HIGH',
-      code: 'MBIS-SPALL-01',
-      category: '混凝土剝落／鋼筋外露風險',
-      statutoryRef: 'Buildings Ordinance (Cap. 123) §26 / MBIS External Wall & Concrete Integrity',
-      district: '深水埗',
-      unit: '6樓B室',
-      transcript: '姑娘你好，我深水埗6樓B室廚房天花有塊石屎剝落見埋生鏽鋼筋，好驚跌落嚟！',
-      slaHours: 24,
-      estRepairHkd: 4800,
-      sha256: '4a9f2d8c61c39e14e8a4f0a9a32f11b77d21f801c600b0f82c1d90aa8f4311e2',
-      escalatedTo999: false,
+  const auditLedger = createAuditLedger();
+  const triageLatenciesMs = [1.4];
+
+  const seedTicket = {
+    id: 'CV-SPALL-882A',
+    callSid: 'CA-SEED-882A',
+    fsmState: FSM_STATES.DISPATCH_CONFIRMED,
+    createdAt: '2026-12-29T08:12:00.000Z',
+    lang: 'zh-HK',
+    severity: 'HIGH',
+    code: 'MBIS-SPALL-01',
+    category: '混凝土剝落／鋼筋外露風險',
+    statutoryRef: 'Buildings Ordinance (Cap. 123) §26 / MBIS External Wall & Concrete Integrity',
+    district: '深水埗',
+    unit: '6樓B室',
+    transcript: '姑娘你好，我深水埗6樓B室廚房天花有塊石屎剝落見埋生鏽鋼筋，好驚跌落嚟！',
+    slaHours: 24,
+    estRepairHkd: 4800,
+    sha256: '4a9f2d8c61c39e14e8a4f0a9a32f11b77d21f801c600b0f82c1d90aa8f4311e2',
+    escalatedTo999: false,
+  };
+  assignContractorAndRoi(seedTicket, { awaitingLocation: false });
+  const genesisBlock = auditLedger.append({
+    eventType: 'DISPATCH_CONFIRMED',
+    ticketId: seedTicket.id,
+    callSid: seedTicket.callSid,
+    timestamp: seedTicket.createdAt,
+    summary: {
+      code: seedTicket.code,
+      severity: seedTicket.severity,
+      district: seedTicket.district,
+      unit: seedTicket.unit,
+      dispatchId: seedTicket.dispatch.dispatchId,
+      contractor: seedTicket.dispatch.contractorNameEn,
+      etaMinutes: seedTicket.dispatch.etaMinutes,
+      estRepairHkd: seedTicket.estRepairHkd,
+      savingsHkd: seedTicket.dispatch.roi.totalNetSavingsHkd,
+      voiceSha256: seedTicket.sha256,
     },
-  ];
+  });
+  seedTicket.ledgerBlockIndex = genesisBlock.index;
+  seedTicket.ledgerEntryHash = genesisBlock.entryHash;
+
+  const tickets = [seedTicket];
   const liveLogs = [];
+
+  const fsm = createConversationFsm({
+    tickets,
+    auditLedger,
+    onLatencySample(ms) {
+      triageLatenciesMs.push(ms);
+      if (triageLatenciesMs.length > 200) triageLatenciesMs.shift();
+    },
+  });
+
+  function getKpis() {
+    return computeEnterpriseKpis({
+      tickets,
+      ledgerIntegrity: auditLedger.verify(),
+      triageLatenciesMs,
+    });
+  }
 
   async function readJsonBody(req) {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const raw = Buffer.concat(chunks).toString('utf8');
     if (!raw) return {};
-    try { return JSON.parse(raw); } catch { return { raw }; }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return { raw };
+    }
   }
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
     if (url.pathname === '/health') {
+      const integrity = auditLedger.verify();
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: true, service: 'civicvoice-hk', tickets: tickets.length }));
+      return res.end(
+        JSON.stringify({
+          ok: true,
+          version: '2.0.0',
+          service: 'civicvoice-hk',
+          tickets: tickets.length,
+          ledgerVerified: integrity.valid,
+          ledgerHeight: integrity.totalEntries,
+        })
+      );
     }
 
     // 1. Official Twilio Voice Webhook -> Returns <ConversationRelay> TwiML XML
@@ -56,25 +127,72 @@ export function createCivicVoiceServer() {
       return res.end(xml);
     }
 
-    // 2. Judge Browser Phone Simulator / API Voice Turn
+    // 2. Multi-Turn Phone Simulator / HTTP Fallback Turn Endpoint
     if (url.pathname === '/api/simulate-turn' && req.method === 'POST') {
       const body = await readJsonBody(req);
+      const callSid = body.callSid || `CA-SIM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+      if (body.dtmf !== undefined && !body.utterance) {
+        const dtmfRes = fsm.processDtmf(callSid, String(body.dtmf));
+        liveLogs.unshift({
+          ts: new Date().toISOString(),
+          channel: 'http_simulator',
+          callSid,
+          event: 'dtmf',
+          digit: String(body.dtmf),
+          fsmState: dtmfRes.fsmState,
+          ticketId: dtmfRes.ticket?.id || null,
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ...dtmfRes, kpis: getKpis(), ledgerIntegrity: auditLedger.verify() }));
+      }
+
       const utterance = String(body.utterance || '').trim();
       if (!utterance) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'utterance is required' }));
       }
-      const result = evaluateVoiceUtterance(utterance, { lang: body.lang });
+
+      const result = fsm.processUtterance(callSid, utterance, { preferredLang: body.lang });
       const enhanced = await enhanceReplyWithByoLlm({ utterance, triageResult: result });
       result.reply = enhanced.reply;
       result.llmProvider = enhanced.llmProvider;
-      tickets.unshift(result.ticket);
-      liveLogs.unshift({ ts: new Date().toISOString(), channel: 'simulator', utterance, action: result.action, llmProvider: enhanced.llmProvider, ticketId: result.ticket.id });
+
+      liveLogs.unshift({
+        ts: new Date().toISOString(),
+        channel: 'http_simulator',
+        callSid: result.callSid,
+        fsmState: result.fsmState,
+        utterance,
+        action: result.action,
+        llmProvider: enhanced.llmProvider,
+        ticketId: result.ticket?.id || null,
+      });
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(result));
+      return res.end(JSON.stringify({ ...result, kpis: getKpis(), ledgerIntegrity: auditLedger.verify() }));
     }
 
-    // 3. Optional Real Twilio Outbound Call Trigger (uses env TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER)
+    // 3. Barge-In Interruption Endpoint (HTTP fallback when WS is disconnected)
+    if (url.pathname === '/api/simulate-interrupt' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const callSid = body.callSid || 'CA-SIM-DEFAULT';
+      const session = fsm.processInterrupt(callSid, {
+        utteranceUntilInterrupt: body.utteranceUntilInterrupt || '',
+        durationUntilInterruptMs: body.durationUntilInterruptMs || 0,
+      });
+      liveLogs.unshift({
+        ts: new Date().toISOString(),
+        channel: 'http_simulator',
+        callSid,
+        event: 'barge_in_interrupt',
+        interruptCount: session.interruptCount,
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true, session, kpis: getKpis(), ledgerIntegrity: auditLedger.verify() }));
+    }
+
+    // 4. Optional Real Twilio Outbound Call Trigger
     if (url.pathname === '/api/outbound-call' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const to = String(body.to || '').trim();
@@ -84,12 +202,15 @@ export function createCivicVoiceServer() {
       const publicUrl = process.env.PUBLIC_BASE_URL;
       if (!sid || !token || !from || !publicUrl) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({
-          mode: 'demo_dry_run',
-          message: 'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER & PUBLIC_BASE_URL to dial a live PSTN phone via Twilio REST API.',
-          twimlPreviewUrl: `/twiml?lang=${encodeURIComponent(body.lang || 'yue-Hant-HK')}`,
-          requestedTo: to || '+852-DEMO',
-        }));
+        return res.end(
+          JSON.stringify({
+            mode: 'demo_dry_run',
+            message:
+              'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER & PUBLIC_BASE_URL to dial a live PSTN phone via Twilio REST API.',
+            twimlPreviewUrl: `/twiml?lang=${encodeURIComponent(body.lang || 'yue-Hant-HK')}`,
+            requestedTo: to || '+852-DEMO',
+          })
+        );
       }
       const auth = Buffer.from(`${sid}:${token}`).toString('base64');
       const form = new URLSearchParams({ To: to, From: from, Url: `${publicUrl.replace(/\/$/, '')}/twiml` });
@@ -103,13 +224,58 @@ export function createCivicVoiceServer() {
       return res.end(JSON.stringify(data));
     }
 
-    if (url.pathname === '/api/tickets' && req.method === 'GET') {
+    // 5. Cryptographic Hash-Chained Audit Ledger Verifier Endpoint
+    if (url.pathname === '/api/ledger/verify' && req.method === 'GET') {
+      const integrity = auditLedger.verify();
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ tickets, liveLogs: liveLogs.slice(0, 20) }));
+      return res.end(JSON.stringify({ integrity, entries: auditLedger.getEntries() }));
     }
 
-    // Serve static Dispatcher + Browser Voice Simulator UI
-    const filePath = url.pathname === '/' ? path.join(PUBLIC_DIR, 'index.html') : path.join(PUBLIC_DIR, path.basename(url.pathname));
+    // 6. 1-Click Official Bilingual Statutory Inspection Notice Exporter (Cap. 123 / Cap. 344)
+    const noticeMatch = url.pathname.match(/^\/api\/tickets\/([^/]+)\/notice$/);
+    if (noticeMatch && req.method === 'GET') {
+      let ticketId = '';
+      try {
+        ticketId = decodeURIComponent(noticeMatch[1]);
+      } catch {
+        ticketId = noticeMatch[1];
+      }
+      const ticket = tickets.find((t) => t.id === ticketId);
+      if (!ticket) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: `Ticket ${ticketId} not found` }));
+      }
+      const html = renderStatutoryNoticeHtml({
+        ticket,
+        ledgerEntry: auditLedger.findLatestForTicket(ticket.id),
+        ledgerIntegrity: auditLedger.verify(),
+      });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return res.end(html);
+    }
+
+    // 7. Live Tickets, Enterprise KPIs & Ledger Integrity Snapshot
+    if (url.pathname === '/api/tickets' && req.method === 'GET') {
+      const ledgerIntegrity = auditLedger.verify();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          tickets,
+          liveLogs: liveLogs.slice(0, 30),
+          kpis: computeEnterpriseKpis({ tickets, ledgerIntegrity, triageLatenciesMs }),
+          ledgerIntegrity,
+        })
+      );
+    }
+
+    // 8. Serve static Dispatcher + Browser Voice Simulator UI
+    const filePath =
+      url.pathname === '/'
+        ? path.join(PUBLIC_DIR, 'index.html')
+        : path.join(PUBLIC_DIR, path.basename(url.pathname));
     try {
       const html = await fs.readFile(filePath, 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -120,7 +286,7 @@ export function createCivicVoiceServer() {
     }
   });
 
-  // 4. Real Twilio ConversationRelay WebSocket Endpoint (ws://host/ws)
+  // 9. Real Twilio ConversationRelay & Browser Native WebSocket Endpoint (ws://host/ws)
   server.on('upgrade', (req, socket) => {
     const url = new URL(req.url || '/', 'http://localhost');
     if (url.pathname !== '/ws') {
@@ -135,13 +301,37 @@ export function createCivicVoiceServer() {
     const accept = computeAcceptKey(key);
     socket.write(
       'HTTP/1.1 101 Switching Protocols\r\n' +
-      'Upgrade: websocket\r\n' +
-      'Connection: Upgrade\r\n' +
-      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+        'Upgrade: websocket\r\n' +
+        'Connection: Upgrade\r\n' +
+        `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
     );
 
     let buf = Buffer.alloc(0);
-    const session = { callSid: 'unknown', lang: 'yue-Hant-HK' };
+    let isSimulator = url.searchParams.get('client') === 'simulator';
+    let currentCallSid = `CA-WS-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    let processingQueue = Promise.resolve();
+
+    function safeWriteFrame(frameBuf) {
+      if (!socket.destroyed && socket.writable) {
+        socket.write(frameBuf);
+      }
+    }
+
+    function emitSimulatorTelemetry(extra = {}) {
+      if (!isSimulator) return;
+      const snap = fsm.getSessionSnapshot(currentCallSid);
+      safeWriteFrame(
+        encodeWsTextFrame(
+          JSON.stringify({
+            type: 'session_state',
+            callSid: currentCallSid,
+            session: snap,
+            kpis: getKpis(),
+            ...extra,
+          })
+        )
+      );
+    }
 
     socket.on('end', () => socket.end());
     socket.on('error', () => socket.destroy());
@@ -152,36 +342,134 @@ export function createCivicVoiceServer() {
 
       for (const msg of messages) {
         if (msg.opcode === 0x08) {
+          safeWriteFrame(encodeWsCloseFrame());
           socket.end();
           return;
         }
-        if (msg.opcode !== 0x01 || !msg.text) continue;
-        let ev;
-        try { ev = JSON.parse(msg.text); } catch { continue; }
-
-        if (ev.type === 'setup') {
-          session.callSid = ev.callSid || 'CA-DEMO';
-          liveLogs.unshift({ ts: new Date().toISOString(), channel: 'twilio_ws', event: 'setup', callSid: session.callSid });
-        } else if (ev.type === 'prompt' && ev.voicePrompt) {
-          const result = evaluateVoiceUtterance(ev.voicePrompt, session);
-          tickets.unshift(result.ticket);
-          enhanceReplyWithByoLlm({ utterance: ev.voicePrompt, triageResult: result }).then((enhanced) => {
-            liveLogs.unshift({ ts: new Date().toISOString(), channel: 'twilio_ws', utterance: ev.voicePrompt, action: result.action, llmProvider: enhanced.llmProvider, ticketId: result.ticket.id });
-            if (!socket.destroyed) {
-              socket.write(encodeWsTextFrame(JSON.stringify({ type: 'text', token: enhanced.reply, last: true })));
-            }
-          });
-        } else if (ev.type === 'dtmf') {
-          const ack = ev.digit === '9'
-            ? '已收到您按 9 字鍵！系統正立即轉駁至 999 緊急熱線及值班測量師。'
-            : `已收到按鍵 ${ev.digit}，請繼續用廣東話或英文說明屋企安全情況。`;
-          socket.write(encodeWsTextFrame(JSON.stringify({ type: 'text', token: ack, last: true })));
-        } else if (ev.type === 'interrupt') {
-          liveLogs.unshift({ ts: new Date().toISOString(), channel: 'twilio_ws', event: 'barge_in_interrupt', utteranceUntilInterrupt: ev.utteranceUntilInterrupt || '' });
+        if (msg.opcode === 0x09) {
+          // RFC 6455 §5.5.2/5.5.3: Reply to Ping (0x09) with Pong (0x0a) echoing exact payload
+          safeWriteFrame(encodeWsPongFrame(msg.payload));
+          continue;
         }
+        if (msg.opcode !== 0x01 || !msg.text) continue;
+
+        let ev;
+        try {
+          ev = JSON.parse(msg.text);
+        } catch {
+          continue;
+        }
+
+        processingQueue = processingQueue
+          .then(async () => {
+            if (ev.type === 'setup') {
+              currentCallSid = ev.callSid || currentCallSid;
+              if (ev.customParameters?.client === 'simulator') isSimulator = true;
+              const session = fsm.startOrGetSession(currentCallSid, {
+                lang: ev.transcriptionLanguage || ev.ttsLanguage || 'yue-Hant-HK',
+                isBrowserSimulator: isSimulator,
+              });
+              liveLogs.unshift({
+                ts: new Date().toISOString(),
+                channel: 'twilio_ws',
+                event: 'setup',
+                callSid: session.callSid,
+                fsmState: session.state,
+              });
+              emitSimulatorTelemetry({ event: 'setup' });
+            } else if (ev.type === 'prompt' && ev.voicePrompt) {
+              const result = fsm.processUtterance(currentCallSid, ev.voicePrompt, {
+                preferredLang: ev.lang,
+              });
+              const enhanced = await enhanceReplyWithByoLlm({
+                utterance: ev.voicePrompt,
+                triageResult: result,
+              });
+              liveLogs.unshift({
+                ts: new Date().toISOString(),
+                channel: 'twilio_ws',
+                callSid: currentCallSid,
+                fsmState: result.fsmState,
+                utterance: ev.voicePrompt,
+                action: result.action,
+                llmProvider: enhanced.llmProvider,
+                ticketId: result.ticket?.id || null,
+              });
+              // Authentic Twilio ConversationRelay response frame
+              safeWriteFrame(
+                encodeWsTextFrame(
+                  JSON.stringify({
+                    type: 'text',
+                    token: enhanced.reply,
+                    last: true,
+                  })
+                )
+              );
+              emitSimulatorTelemetry({
+                event: 'prompt_handled',
+                action: result.action,
+                fsmState: result.fsmState,
+                lang: result.lang,
+                triageLatencyMs: result.triageLatencyMs,
+                llmProvider: enhanced.llmProvider,
+                ticketId: result.ticket?.id || null,
+              });
+            } else if (ev.type === 'dtmf') {
+              const dtmfRes = fsm.processDtmf(currentCallSid, String(ev.digit ?? ''));
+              liveLogs.unshift({
+                ts: new Date().toISOString(),
+                channel: 'twilio_ws',
+                callSid: currentCallSid,
+                event: 'dtmf',
+                digit: String(ev.digit ?? ''),
+                fsmState: dtmfRes.fsmState,
+                ticketId: dtmfRes.ticket?.id || null,
+              });
+              safeWriteFrame(
+                encodeWsTextFrame(
+                  JSON.stringify({
+                    type: 'text',
+                    token: dtmfRes.reply,
+                    last: true,
+                  })
+                )
+              );
+              emitSimulatorTelemetry({
+                event: 'dtmf_handled',
+                action: dtmfRes.action,
+                fsmState: dtmfRes.fsmState,
+                lang: dtmfRes.lang,
+                ticketId: dtmfRes.ticket?.id || null,
+              });
+            } else if (ev.type === 'interrupt') {
+              const snap = fsm.processInterrupt(currentCallSid, {
+                utteranceUntilInterrupt: ev.utteranceUntilInterrupt || '',
+                durationUntilInterruptMs: ev.durationUntilInterruptMs || 0,
+              });
+              liveLogs.unshift({
+                ts: new Date().toISOString(),
+                channel: 'twilio_ws',
+                callSid: currentCallSid,
+                event: 'barge_in_interrupt',
+                interruptCount: snap.interruptCount,
+                utteranceUntilInterrupt: ev.utteranceUntilInterrupt || '',
+              });
+              emitSimulatorTelemetry({
+                event: 'interrupt_handled',
+                fsmState: snap.state,
+              });
+            }
+          })
+          .catch(() => {
+            // Keep socket alive across individual frame errors
+          });
       }
     });
   });
+
+  server.auditLedger = auditLedger;
+  server.tickets = tickets;
+  server.fsm = fsm;
 
   return server;
 }
@@ -191,8 +479,9 @@ if (isMain) {
   const port = Number(process.env.PORT || 3288);
   const server = createCivicVoiceServer();
   server.listen(port, () => {
-    console.log(`CivicVoice HK (Twilio ConversationRelay Server) live on http://localhost:${port}`);
+    console.log(`CivicVoice HK v2.0 (Twilio ConversationRelay Server) live on http://localhost:${port}`);
     console.log(`  TwiML Webhook: POST http://localhost:${port}/twiml`);
     console.log(`  WebSocket URL: ws://localhost:${port}/ws`);
+    console.log(`  Audit Verifier: GET  http://localhost:${port}/api/ledger/verify`);
   });
 }

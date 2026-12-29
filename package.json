@@ -1,7 +1,7 @@
 {
   "name": "civicvoice-hk",
-  "version": "1.0.0",
-  "description": "CivicVoice HK — Real-Time Cantonese & English Elderly Building-Safety Voice Triage Agent powered by Twilio ConversationRelay (Twilio Voice AI Hackathon US$30,000)",
+  "version": "2.0.0",
+  "description": "CivicVoice HK v2.0 — Multi-Turn Cantonese & English Elderly Building-Safety Voice AI Agent on Twilio ConversationRelay with Contractor Auto-Dispatch, Hash-Chained Audit Ledger & Cap. 123 Notice Exporter",
   "type": "module",
   "scripts": {
     "start": "node src/server.mjs",
