@@ -1,5 +1,7 @@
 # CivicVoice HK v2.0 — Elderly Building-Safety Voice AI & Statutory Dispatch
 
+![CivicVoice HK — Elderly Building-Safety Voice AI Hero](assets/civicvoice_nb3_hero_2.jpg)
+
 > **Twilio Voice AI Hackathon (Track 1: The Voice AI Agent — US$30,000 Cash Pool · Deadline `2027-01-25`)**
 > **Built by**: Pak Wai Cheung (BSc Building & Real Estate Surveying Yr 3, PolyU Hong Kong)
 
