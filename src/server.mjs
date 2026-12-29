@@ -22,6 +22,13 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const MAX_BODY_BYTES = 262_144; // 256 KB HTTP DoS guard
+const MAX_WS_BUFFER = 131_072; // 128 KB WebSocket partial-frame DoS guard
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+};
 
 export function createCivicVoiceServer() {
   const auditLedger = createAuditLedger();
@@ -87,34 +94,48 @@ export function createCivicVoiceServer() {
     });
   }
 
+  function sendJson(res, status, data) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...SEC_HEADERS });
+    return res.end(JSON.stringify(data));
+  }
+
   async function readJsonBody(req) {
     const chunks = [];
-    for await (const c of req) chunks.push(c);
-    const raw = Buffer.concat(chunks).toString('utf8');
+    let total = 0;
+    for await (const c of req) {
+      total += c.length;
+      if (total > MAX_BODY_BYTES) {
+        const err = new Error('Payload too large (max 256 KB)');
+        err.statusCode = 413;
+        throw err;
+      }
+      chunks.push(c);
+    }
+    const raw = Buffer.concat(chunks).toString('utf8').trim();
     if (!raw) return {};
     try {
       return JSON.parse(raw);
     } catch {
-      return { raw };
+      const err = new Error('Malformed JSON payload');
+      err.statusCode = 400;
+      throw err;
     }
   }
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
+    try {
     if (url.pathname === '/health') {
       const integrity = auditLedger.verify();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(
-        JSON.stringify({
-          ok: true,
-          version: '2.0.0',
-          service: 'civicvoice-hk',
-          tickets: tickets.length,
-          ledgerVerified: integrity.valid,
-          ledgerHeight: integrity.totalEntries,
-        })
-      );
+      return sendJson(res, 200, {
+        ok: true,
+        version: '2.0.0',
+        service: 'civicvoice-hk',
+        tickets: tickets.length,
+        ledgerVerified: integrity.valid,
+        ledgerHeight: integrity.totalEntries,
+      });
     }
 
     // 1. Official Twilio Voice Webhook -> Returns <ConversationRelay> TwiML XML
@@ -123,7 +144,7 @@ export function createCivicVoiceServer() {
       const proto = req.headers['x-forwarded-proto'] === 'https' ? 'wss' : 'ws';
       const lang = url.searchParams.get('lang') || 'yue-Hant-HK';
       const xml = buildConversationRelayTwiml({ wsUrl: `${proto}://${host}/ws`, lang });
-      res.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' });
+      res.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8', ...SEC_HEADERS });
       return res.end(xml);
     }
 
@@ -278,11 +299,13 @@ export function createCivicVoiceServer() {
         : path.join(PUBLIC_DIR, path.basename(url.pathname));
     try {
       const html = await fs.readFile(filePath, 'utf8');
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...SEC_HEADERS });
       return res.end(html);
     } catch {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Not found' }));
+      return sendJson(res, 404, { error: 'Not found' });
+    }
+    } catch (err) {
+      return sendJson(res, err.statusCode || 400, { error: err.message || 'Bad Request' });
     }
   });
 
@@ -336,6 +359,11 @@ export function createCivicVoiceServer() {
     socket.on('end', () => socket.end());
     socket.on('error', () => socket.destroy());
     socket.on('data', (chunk) => {
+      if (buf.length + chunk.length > MAX_WS_BUFFER) {
+        safeWriteFrame(Buffer.from([0x88, 0x02, 0x03, 0xf1])); // RFC 6455 1009 Message Too Big
+        socket.end();
+        return;
+      }
       buf = Buffer.concat([buf, chunk]);
       const { messages, remaining } = decodeWsFrames(buf);
       buf = remaining;

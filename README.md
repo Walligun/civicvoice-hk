@@ -25,7 +25,7 @@ Hong Kong has **>28,000 aging residential buildings (30+ years)** where hundreds
 ## Quick Start (Zero External Dependencies — Pure Node 20+ ESM)
 
 ```bash
-# Run all 12 automated FSM, RFC 6455 masked WebSocket, ROI, hash-chain & XSS notice tests (<300ms)
+# Run all 13 automated FSM, RFC 6455 masked WebSocket, ROI, hash-chain, XSS & DoS security tests (<300ms)
 npm test
 
 # Launch local Twilio ConversationRelay server + Live WebSocket Mission-Control UI

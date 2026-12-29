@@ -461,3 +461,41 @@ test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interru
     await new Promise((r) => server.close(r));
   }
 });
+
+test('13. Security & DoS hardening: /twiml XML-escaping, security headers, HTTP 400 malformed JSON & HTTP 413 payload cap', async () => {
+  const server = createCivicVoiceServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // (a) Security headers & XML attribute injection defense on /twiml
+    const twimlRes = await fetch(`${base}/twiml?lang=${encodeURIComponent('yue" /><Say>pwn</Say><x a="')}`);
+    assert.equal(twimlRes.status, 200);
+    assert.equal(twimlRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(twimlRes.headers.get('x-frame-options'), 'DENY');
+    const twimlXml = await twimlRes.text();
+    assert.ok(!twimlXml.includes('<Say>pwn</Say>'), 'Injected TwiML verb must be XML-escaped');
+    assert.ok(twimlXml.includes('&lt;Say&gt;pwn&lt;/Say&gt;'));
+
+    // (b) Malformed JSON -> HTTP 400
+    const badJson = await fetch(`${base}/api/simulate-turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"utterance": invalid_json',
+    });
+    assert.equal(badJson.status, 400);
+
+    // (c) Oversized >256 KB body -> HTTP 413 Payload Too Large
+    const hugeBody = JSON.stringify({ utterance: 'A'.repeat(280_000) });
+    const tooBig = await fetch(`${base}/api/simulate-turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: hugeBody,
+    });
+    assert.equal(tooBig.status, 413);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
