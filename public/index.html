@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CivicVoice HK — Twilio ConversationRelay Elderly Building-Safety Hotline</title>
+<style>
+  :root { --bg: #080d18; --panel: #101828; --card: #1a2438; --line: #2a3954; --ink: #f8fafc; --muted: #94a3b8; --red: #ef4444; --green: #10b981; --cyan: #22d3ee; --amber: #f59e0b; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 48px; }
+  header { background: linear-gradient(125deg, #0b1120 0%, #7f1d1d 55%, #1e3a8a 100%); padding: 20px 22px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 0 18px; }
+  .hrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.4rem; font-weight: 800; }
+  .sub { font-size: .84rem; color: rgba(255,255,255,.84); margin-top: 3px; }
+  .pill { font-size: .73rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.28); }
+  .grid { display: grid; grid-template-columns: .95fr 1.25fr; gap: 16px; margin-top: 18px; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card h2 { font-size: 1rem; margin-bottom: 10px; color: #67e8f9; display: flex; justify-content: space-between; align-items: center; }
+  .phone-screen { background: #070b14; border: 2px solid var(--line); border-radius: 18px; padding: 16px; min-height: 290px; display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; }
+  .msg { padding: 10px 13px; border-radius: 12px; font-size: .86rem; line-height: 1.55; max-width: 92%; }
+  .msg.caller { align-self: flex-end; background: #1d4ed8; color: #fff; }
+  .msg.agent { align-self: flex-start; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
+  .msg.sos { align-self: flex-start; background: rgba(127,29,29,.7); border: 2px solid var(--red); color: #fee2e2; font-weight: 700; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  input[type="text"] { flex: 1; background: var(--card); border: 1px solid var(--line); color: #fff; border-radius: 9px; padding: 10px 12px; font: inherit; font-size: .88rem; }
+  .btn { background: var(--cyan); color: #052e2b; border: none; padding: 9px 14px; border-radius: 9px; font-weight: 800; font-size: .84rem; cursor: pointer; }
+  .btn-red { background: var(--red); color: #fff; }
+  .btn-ghost { background: var(--card); color: #e2e8f0; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; font-size: .78rem; font-weight: 700; cursor: pointer; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .ticket { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; font-size: .82rem; }
+  .ticket.CRITICAL_999 { border-left-color: var(--red); background: rgba(127,29,29,.28); }
+  .ticket.HIGH { border-left-color: var(--amber); }
+  .mono { font-family: ui-monospace, monospace; font-size: .72rem; color: #94a3b8; margin-top: 5px; word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap hrow">
+    <div>
+      <h1>📞 CivicVoice HK — Elderly Building-Safety Voice AI Hotline</h1>
+      <div class="sub">Twilio Voice AI Hackathon (Track 1 · US$30,000) · Live Twilio <code>&lt;ConversationRelay&gt;</code> WebSocket + Cantonese/English 999 Safety Gate</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span class="pill">TwiML: POST /twiml</span>
+      <span class="pill">WS: /ws (RFC 6455)</span>
+      <span class="pill">Cap. 123 MBIS + 999 Gate</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+    <section class="card">
+      <h2>📱 Live Phone Call Simulator <button class="btn-ghost" onclick="toggleMic(this)">🎤 Speak Cantonese/EN</button></h2>
+      <div class="phone-screen" id="chat">
+        <div class="msg agent">你好，歡迎致電安居聲線 CivicVoice HK 免費長者樓宇安全熱線！唔使填表，直接講廣東話或英文話我知屋企有冇滲水、石屎剝落或者安全問題就得。</div>
+      </div>
+      <div class="row">
+        <input id="inp" type="text" placeholder="Type or click a live caller scenario below...">
+        <button class="btn" onclick="sendTurn()">Send Call Turn</button>
+      </div>
+      <div class="chips">
+        <button class="btn-ghost" onclick="preset('我住旺角8樓C室，天花滲水仲發晒霉，樓上又唔肯開門！')">💧 旺角天花滲水 (Cantonese)</button>
+        <button class="btn-ghost" onclick="preset('My flat in Wan Chai 5/F has concrete spalling with rusty rebar on the balcony soffit.')">🧱 Concrete Spalling (English)</button>
+        <button class="btn-ghost" onclick="preset('紅磡後樓梯防煙門壞咗仲堆滿雜物，長者走火好危險！')">🚪 Fire Exit Blocked</button>
+        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！深水埗廚房聞到好大陣煤氣味，頭好暈！')">🚨 Test 999 Gate: Gas Leak!</button>
+      </div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#070b14;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+        <div style="font-size:.77rem;color:#cbd5e1"><strong>☎️ DTMF Keypad (Press 9 = Instant 999 Override):</strong></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn-ghost" onclick="pressDtmf('1')">1 粵語</button>
+          <button class="btn-ghost" onclick="pressDtmf('2')">2 EN</button>
+          <button class="btn-ghost btn-red" onclick="pressDtmf('9')">9 🚨 999 SOS</button>
+        </div>
+      </div>
+      <div style="margin-top:10px;background:#050811;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+        <div style="font-size:.72rem;font-weight:800;color:#67e8f9;margin-bottom:5px">🔌 LIVE TWILIO &lt;ConversationRelay&gt; WIRE PROTOCOL INSPECTOR</div>
+        <pre id="wireLog" style="font-family:ui-monospace,monospace;font-size:.7rem;color:#94a3b8;max-height:110px;overflow:auto;white-space:pre-wrap">{"type":"setup","callSid":"CA-CIVICVOICE-LIVE","transcriptionLanguage":"yue-Hant-HK"}</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>🗺️ Hong Kong Aging-Tenement Live Safety Map &amp; Dispatch Ledger <button class="btn-ghost" onclick="loadTickets()">↻ Refresh</button></h2>
+      <svg id="hkMap" viewBox="0 0 540 185" style="width:100%;border-radius:10px;border:1px solid var(--line);background:#071224;margin-bottom:12px">
+        <!-- Stylized Hong Kong Kowloon + HK Island shoreline -->
+        <path d="M25,35 L180,22 L330,28 L490,48 L475,92 L355,98 L255,108 L155,102 L45,88 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
+        <path d="M130,132 L265,124 L425,134 L455,168 L280,174 L145,164 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
+        <text x="270" y="118" text-anchor="middle" font-size="9" fill="#38bdf8" letter-spacing="3">VICTORIA HARBOUR</text>
+        <text x="152" y="54" font-size="8.5" fill="#94a3b8">Sham Shui Po 深水埗</text>
+        <text x="225" y="72" font-size="8.5" fill="#94a3b8">Mong Kok 旺角</text>
+        <text x="305" y="84" font-size="8.5" fill="#94a3b8">Hung Hom 紅磡</text>
+        <text x="405" y="76" font-size="8.5" fill="#94a3b8">Kwun Tong 觀塘</text>
+        <text x="242" y="150" font-size="8.5" fill="#94a3b8">Wan Chai 灣仔</text>
+        <g id="mapPins"></g>
+      </svg>
+      <div id="tickets"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+async function sendTurn(override) {
+  const inp = document.getElementById('inp');
+  const txt = (override || inp.value).trim();
+  if (!txt) return;
+  inp.value = '';
+  addMsg(txt, 'caller');
+  logWire('IN  <- Twilio', { type: 'prompt', voicePrompt: txt });
+  const res = await fetch('/api/simulate-turn', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ utterance: txt })
+  });
+  const data = await res.json();
+  logWire('OUT -> Twilio', { type: 'text', token: data.reply.slice(0, 72) + '...', last: true, action: data.action });
+  addMsg(data.reply, data.action === 'escalate_999' ? 'sos' : 'agent');
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(data.reply);
+    u.lang = data.lang === 'zh-HK' ? 'zh-HK' : 'en-US';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+  loadTickets();
+}
+function preset(t){ sendTurn(t); }
+function addMsg(t, cls){
+  const box = document.getElementById('chat');
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = t;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+function toggleMic(btn){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('SpeechRecognition unavailable in this browser; use text buttons.'); return; }
+  const r = new SR(); r.lang = 'zh-HK';
+  btn.textContent = '🔴 Listening...';
+  r.onresult = (e) => { btn.textContent = '🎤 Speak Cantonese/EN'; sendTurn(e.results[0][0].transcript); };
+  r.onerror = () => { btn.textContent = '🎤 Speak Cantonese/EN'; };
+  r.start();
+}
+function logWire(dir, obj) {
+  const el = document.getElementById('wireLog');
+  if (!el) return;
+  el.textContent = `[${new Date().toTimeString().slice(0,8)}] ${dir} ${JSON.stringify(obj)}\n` + el.textContent;
+}
+function playDtmfTone(digit) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const map = { '1':[697,1209], '2':[697,1336], '9':[852,1477] };
+    const [f1, f2] = map[digit] || [770, 1336];
+    [f1, f2].forEach(f => {
+      const o = ac.createOscillator(); const g = ac.createGain();
+      o.frequency.value = f; g.gain.value = 0.08;
+      o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.16);
+    });
+  } catch {}
+}
+function pressDtmf(d) {
+  playDtmfTone(d);
+  logWire('IN  <- Twilio', { type: 'dtmf', digit: d });
+  if (d === '9') {
+    preset('救命呀！按 9 字緊急鍵：深水埗大廈即時煤氣／塌落危險！');
+  } else {
+    const msg = d === '1' ? '已切換至廣東話語音模式，請直接講出屋企情況。' : 'Switched to English voice mode. Please describe the building safety issue.';
+    addMsg(msg, 'agent');
+    logWire('OUT -> Twilio', { type: 'text', token: msg, last: true });
+  }
+}
+const COORDS = { '深水埗':[185,62], 'Sham Shui Po':[185,62], '旺角':[242,80], 'Mong Kok':[242,80], '紅磡':[322,92], 'Hung Hom':[322,92], '觀塘':[420,84], 'Kwun Tong':[420,84], '灣仔':[262,158], 'Wan Chai':[262,158] };
+async function loadTickets(){
+  const res = await fetch('/api/tickets');
+  const data = await res.json();
+  const pins = document.getElementById('mapPins');
+  if (pins) {
+    pins.innerHTML = data.tickets.slice(0, 10).map((t, i) => {
+      const [cx, cy] = COORDS[t.district] || [220 + (i*17)%160, 75];
+      const col = t.escalatedTo999 ? '#ef4444' : (t.severity === 'HIGH' ? '#f59e0b' : '#22d3ee');
+      return `<circle cx="${cx}" cy="${cy}" r="${t.escalatedTo999?11:7}" fill="${col}" fill-opacity="0.32"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
+    }).join('');
+  }
+  document.getElementById('tickets').innerHTML = data.tickets.map(t => `
+    <div class="ticket ${t.severity}">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <strong>${t.id} · ${t.category}</strong>
+        <span style="font-weight:800;color:${t.escalatedTo999?'#fca5a5':'#34d399'}">${t.escalatedTo999 ? '🚨 999 ESCALATED' : `SLA ${t.slaHours}h · ${t.severity}`}</span>
+      </div>
+      <div style="color:#cbd5e1;margin-top:4px">"${t.transcript}"</div>
+      <div style="color:#93c5fd;margin-top:4px;font-size:.76rem">📍 ${t.district} (${t.unit}) · ⚖️ ${t.statutoryRef}</div>
+      <div class="mono">SHA-256 Voice Receipt: ${t.sha256}</div>
+    </div>
+  `).join('');
+}
+document.getElementById('inp').addEventListener('keydown', e => { if (e.key === 'Enter') sendTurn(); });
+loadTickets();
+</script>
+</body>
+</html>
