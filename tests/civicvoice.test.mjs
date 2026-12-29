@@ -4,7 +4,20 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { createCivicVoiceServer } from '../src/server.mjs';
 import { buildConversationRelayTwiml, evaluateVoiceUtterance } from '../src/triage.mjs';
+import { enhanceReplyWithByoLlm, buildGroundedSystemPrompt } from '../src/llm-bridge.mjs';
 import { encodeWsTextFrame, decodeWsFrames } from '../src/ws-codec.mjs';
+
+test('BYO-LLM bridge strictly bypasses external LLM on 999 emergencies and grounds non-emergencies', async () => {
+  const sos = evaluateVoiceUtterance('救命！煤氣漏氣！');
+  const sosOut = await enhanceReplyWithByoLlm({ utterance: '救命！煤氣漏氣！', triageResult: sos, geminiKey: 'fake-key-must-never-be-called' });
+  assert.equal(sosOut.llmProvider, 'deterministic_999_hard_gate');
+
+  const leak = evaluateVoiceUtterance('旺角天花滲水');
+  const prompt = buildGroundedSystemPrompt(leak.ticket);
+  assert.match(prompt, new RegExp(leak.ticket.id));
+  const offOut = await enhanceReplyWithByoLlm({ utterance: '旺角天花滲水', triageResult: leak, geminiKey: '', openaiKey: '' });
+  assert.equal(offOut.llmProvider, 'deterministic_offline');
+});
 
 test('Hard 999 life-safety gate triggers immediately for Cantonese gas leak', () => {
   const res = evaluateVoiceUtterance('救命呀！廚房聞到好大陣煤氣味！');

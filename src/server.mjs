@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildConversationRelayTwiml, evaluateVoiceUtterance } from './triage.mjs';
+import { enhanceReplyWithByoLlm } from './llm-bridge.mjs';
 import { computeAcceptKey, decodeWsFrames, encodeWsTextFrame } from './ws-codec.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,8 +65,11 @@ export function createCivicVoiceServer() {
         return res.end(JSON.stringify({ error: 'utterance is required' }));
       }
       const result = evaluateVoiceUtterance(utterance, { lang: body.lang });
+      const enhanced = await enhanceReplyWithByoLlm({ utterance, triageResult: result });
+      result.reply = enhanced.reply;
+      result.llmProvider = enhanced.llmProvider;
       tickets.unshift(result.ticket);
-      liveLogs.unshift({ ts: new Date().toISOString(), channel: 'simulator', utterance, action: result.action, ticketId: result.ticket.id });
+      liveLogs.unshift({ ts: new Date().toISOString(), channel: 'simulator', utterance, action: result.action, llmProvider: enhanced.llmProvider, ticketId: result.ticket.id });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(result));
     }
@@ -161,8 +165,12 @@ export function createCivicVoiceServer() {
         } else if (ev.type === 'prompt' && ev.voicePrompt) {
           const result = evaluateVoiceUtterance(ev.voicePrompt, session);
           tickets.unshift(result.ticket);
-          liveLogs.unshift({ ts: new Date().toISOString(), channel: 'twilio_ws', utterance: ev.voicePrompt, action: result.action, ticketId: result.ticket.id });
-          socket.write(encodeWsTextFrame(JSON.stringify({ type: 'text', token: result.reply, last: true })));
+          enhanceReplyWithByoLlm({ utterance: ev.voicePrompt, triageResult: result }).then((enhanced) => {
+            liveLogs.unshift({ ts: new Date().toISOString(), channel: 'twilio_ws', utterance: ev.voicePrompt, action: result.action, llmProvider: enhanced.llmProvider, ticketId: result.ticket.id });
+            if (!socket.destroyed) {
+              socket.write(encodeWsTextFrame(JSON.stringify({ type: 'text', token: enhanced.reply, last: true })));
+            }
+          });
         } else if (ev.type === 'dtmf') {
           const ack = ev.digit === '9'
             ? '已收到您按 9 字鍵！系統正立即轉駁至 999 緊急熱線及值班測量師。'
