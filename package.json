@@ -1,7 +1,7 @@
 {
   "name": "civicvoice-hk",
-  "version": "3.0.0",
-  "description": "CivicVoice HK v3.0 — Elderly Cantonese-English Code-Switch Building-Safety Voice AI Agent on Twilio ConversationRelay with HMAC-SHA1 Webhook Security, Bilingual SMS Receipts, Estate-Risk MBIS Watchdog & Hash-Chained CSV Compliance Ledger",
+  "version": "4.5.0",
+  "description": "CivicVoice HK v4.5 — Elderly Cantonese-English Code-Switch Building-Safety Voice AI Agent on Twilio ConversationRelay with Real Fish Audio Cantonese Elder Calls, Web Audio AnalyserNode Waveform, Live Mic Triage, Printable BD Cap. 123 Report, HMAC-SHA1 Security & Hash-Chained CSV Compliance Ledger",
   "type": "module",
   "scripts": {
     "start": "node src/server.mjs",

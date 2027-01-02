@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCivicVoiceServer } from '../src/server.mjs';
 import {
   buildConversationRelayTwiml,
@@ -490,7 +493,7 @@ test('12. Live HTTP /api/ledger/verify, /api/tickets KPIs, /api/simulate-interru
     const healthRes = await fetch(`http://127.0.0.1:${port}/health`);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
-    assert.equal(health.version, '3.0.0');
+    assert.equal(health.version, '4.5.0');
     assert.equal(health.signatureVerificationMode, 'demo_bypass_no_auth_token');
     assert.equal(health.ledgerVerified, true);
 
@@ -944,4 +947,127 @@ test('18. RFC-4180 CSV Compliance Audit Ledger Export neutralizes OWASP formula-
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));
   }
+});
+
+const __testDir = path.dirname(fileURLToPath(import.meta.url));
+const AUDIO_FILES = [
+  'call_01_ceiling_spalling.mp3',
+  'call_02_water_seepage_elec.mp3',
+  'call_03_window_hinge_typhoon.mp3',
+];
+
+test('19. v4.5 Fish Audio Cantonese elder MP3 assets exist, are valid MPEG files & stream safely over /audio/*.mp3', async () => {
+  const audioDir = path.join(__testDir, '..', 'public', 'audio');
+  for (const name of AUDIO_FILES) {
+    const filePath = path.join(audioDir, name);
+    const stat = await fs.stat(filePath);
+    assert.ok(stat.size > 50_000, `${name} should be substantial MP3 audio (>50KB), got ${stat.size}`);
+    const head = await fs.readFile(filePath);
+    const isId3 = head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33;
+    const isMpegSync = head[0] === 0xff && (head[1] & 0xe0) === 0xe0;
+    assert.ok(isId3 || isMpegSync, `${name} must have valid ID3/MPEG frame header`);
+  }
+
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const mp3Res = await fetch(`${base}/audio/call_01_ceiling_spalling.mp3`, {
+      headers: { Range: 'bytes=0-1023' },
+    });
+    assert.equal(mp3Res.status, 206);
+    assert.equal(mp3Res.headers.get('content-type'), 'audio/mpeg');
+    assert.equal(mp3Res.headers.get('accept-ranges'), 'bytes');
+    const chunk = await mp3Res.arrayBuffer();
+    assert.equal(chunk.byteLength, 1024);
+
+    // Path traversal guard
+    const traversal = await fetch(`${base}/audio/..%2Findex.html`);
+    assert.equal(traversal.status, 404);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('20. v4.5 POST /api/triage routes all 3 real Cantonese elder transcripts accurately (Cap. 123 MBIS/MWIS, 999 & districts)', async () => {
+  const server = createCivicVoiceServer({ twilioAuthToken: '' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const cases = [
+      {
+        utterance: '喂？姑娘你好呀，我係深水埗 B 座十二樓嘅陳婆婆。我屋企客廳天花啲石屎成塊剝落晒，見到入面生鏽鋼筋呀，好驚隨時跌落嚟砸親人！',
+        expectedCode: 'MBIS-SPALL-01',
+        expectedSeverity: 'HIGH',
+        expectedDistrict: '深水埗',
+        expectedCanonical: 'Sham Shui Po',
+        expectedRef: /Cap\. 123/,
+      },
+      {
+        utterance: '喂？唔該呀，我係土瓜灣舊唐樓四樓嘅李伯伯。我屋企電掣箱隔離嚴重滲水，啲水直接滴落個總掣度呀，好怕會跳掣火燭！',
+        expectedCode: 'LIFE-SAFETY-999',
+        expectedSeverity: 'CRITICAL_999',
+        expectedDistrict: '土瓜灣',
+        expectedCanonical: 'Hung Hom',
+        expectedRef: /999.*Cap\. 344|999/,
+      },
+      {
+        utterance: '你好呀姑娘，我係旺角八樓嘅何婆婆。我個廳度隻鋁窗啲拉釘鬆晒啦，今日打風吹到拍拍聲，好似就快跌落街咁！',
+        expectedCode: 'MWIS-WINDOW-06',
+        expectedSeverity: 'HIGH',
+        expectedDistrict: '旺角',
+        expectedCanonical: 'Mong Kok',
+        expectedRef: /Cap\. 123.*MWIS/i,
+      },
+    ];
+
+    for (const c of cases) {
+      const res = await fetch(`${base}/api/triage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utterance: c.utterance }),
+      });
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.ok, true);
+      assert.equal(data.code, c.expectedCode);
+      assert.equal(data.severity, c.expectedSeverity);
+      assert.equal(data.district, c.expectedDistrict);
+      assert.equal(data.canonicalDistrict, c.expectedCanonical);
+      assert.match(data.statutoryRef, c.expectedRef);
+      assert.ok(data.smsReceipt, 'Triage should attach bilingual SMS receipt');
+      assert.equal(data.ledgerIntegrity.valid, true);
+    }
+
+    // Printable Buildings Department Cap. 123 Emergency Dispatch Report (?autoprint=1)
+    const ticketsJson = await (await fetch(`${base}/api/tickets`)).json();
+    const firstId = ticketsJson.tickets[0].id;
+    const printRes = await fetch(`${base}/api/tickets/${encodeURIComponent(firstId)}/notice?autoprint=1`);
+    assert.equal(printRes.status, 200);
+    const printHtml = await printRes.text();
+    assert.match(printHtml, /Buildings Department Cap\. 123 Emergency Dispatch Report/);
+    assert.match(printHtml, /window\.print\(\)/);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('21. v4.5 UI wires Web Audio AnalyserNode, 3 Fish Audio clips, Live Mic SpeechRecognition & Printable BD Report', async () => {
+  const html = await fs.readFile(path.join(__testDir, '..', 'public', 'index.html'), 'utf8');
+  for (const name of AUDIO_FILES) {
+    assert.ok(html.includes(`/audio/${name}`), `Missing audio clip reference: ${name}`);
+  }
+  assert.match(html, /AudioContext/);
+  assert.match(html, /createAnalyser/);
+  assert.match(html, /SpeechRecognition/);
+  assert.match(html, /\/api\/triage/);
+  assert.match(html, /接聽長者來電/);
+  assert.match(html, /真人咪高峰實測/);
+  assert.match(html, /列印屋宇署通報單/);
+  assert.match(html, /\?autoprint=1/);
 });

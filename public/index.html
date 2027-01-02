@@ -326,6 +326,40 @@
     color: #FFFFFF;
     border-bottom-right-radius: 6px;
   }
+  .bubble-en {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    opacity: 0.84;
+    border-top: 1px solid rgba(255, 255, 255, 0.24);
+    padding-top: 4px;
+  }
+  .bubble.agent .bubble-en, .bubble.sos .bubble-en {
+    border-top-color: rgba(15, 23, 42, 0.12);
+    color: var(--muted);
+  }
+  .audio-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--teal-dark);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .audio-bar.playing { display: flex; }
+  .audio-stop {
+    border: 1px solid var(--teal-line);
+    background: var(--surface);
+    color: var(--teal-dark);
+    border-radius: 8px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .audio-stop:hover { background: var(--teal-soft); }
   .bubble.sos {
     align-self: flex-start;
     background: var(--crimson-soft);
@@ -1031,8 +1065,13 @@
 
     <div class="wave-hero">
       <canvas id="waveCanvas" width="460" height="76" aria-hidden="true"></canvas>
+      <div class="audio-bar" id="audioBar">
+        <span id="audioCallerLabel">🔊</span>
+        <button class="audio-stop" type="button" id="btnAudioStop" onclick="stopElderAudio()">⏹ 停止</button>
+      </div>
+      <audio id="elderAudio" preload="none" crossorigin="anonymous"></audio>
       <button class="btn-call-primary" id="btnMainCall" type="button" onclick="startElderlyCall()">
-        📞 模擬長者致電
+        📞 接聽長者來電
       </button>
     </div>
 
@@ -1042,9 +1081,9 @@
 
     <div class="phone-footer">
       <div class="scenario-row">
-        <button class="scenario-pill" type="button" id="scSpall" onclick="triggerScenario('spall')">🧱 石屎剝落</button>
-        <button class="scenario-pill" type="button" id="scLeak" onclick="triggerScenario('leak')">💧 天花滲水</button>
-        <button class="scenario-pill danger" type="button" id="scGas" onclick="triggerScenario('gas')">🚨 煤氣漏氣 999</button>
+        <button class="scenario-pill" type="button" id="scSpall" onclick="triggerScenario('spall')">🧱 陳婆婆 · 石屎</button>
+        <button class="scenario-pill danger" type="button" id="scLeak" onclick="triggerScenario('leak')">⚡ 李伯 · 滲水電掣</button>
+        <button class="scenario-pill" type="button" id="scGas" onclick="triggerScenario('window')">🪟 何婆婆 · 鋁窗</button>
       </div>
 
       <div class="input-row">
@@ -1055,7 +1094,7 @@
       <div class="utility-row">
         <button class="tool-btn" id="btnDtmfToggle" type="button" onclick="toggleDtmfPad()">⌨️ 撥號盤</button>
         <button class="tool-btn barge" id="btnBargeIn" type="button" onclick="simulateBargeIn()">⚡ 插話打斷</button>
-        <button class="tool-btn" id="btnMic" type="button" onclick="toggleMic(this)">🎤 講話</button>
+        <button class="tool-btn" id="btnMic" type="button" onclick="toggleMic(this)">🎙️ 真人咪高峰實測</button>
       </div>
 
       <div class="dtmf-tray" id="dtmfTray">
@@ -1146,7 +1185,7 @@
         </div>
 
         <div class="dc-actions">
-          <a class="dc-btn primary" id="dcNoticeBtn" href="#" target="_blank" rel="noopener">📄 法定通知書</a>
+          <a class="dc-btn primary" id="dcNoticeBtn" href="#" target="_blank" rel="noopener">🖨️ 列印屋宇署通報單</a>
           <button class="dc-btn secondary" id="dcSmsBtn" type="button" onclick="toggleSmsPopover()">💬 居民 SMS</button>
         </div>
 
@@ -1278,6 +1317,54 @@ let waveTarget = 0.16;
 let wavePhase = 0;
 let dtmfOpen = false;
 let smsOpen = false;
+let audioCtx = null;
+let analyserNode = null;
+let mediaSrcNode = null;
+let freqData = null;
+let activeCallClipIdx = 0;
+let liveSubtitleTimer = null;
+
+const ELDER_CALL_CLIPS = [
+  {
+    key: 'spall',
+    audioUrl: '/audio/call_01_ceiling_spalling.mp3',
+    callerZh: '陳婆婆 · 深水埗 B座 12樓',
+    callerEn: 'Mrs. Chan · Sham Shui Po Blk B 12/F',
+    transcript: '喂？姑娘你好呀，我係深水埗 B 座十二樓嘅陳婆婆。我屋企客廳天花啲石屎成塊剝落晒，見到入面生鏽鋼筋呀，好驚隨時跌落嚟砸親人，麻煩你幫我快啲搵師傅上嚟睇睇呀！',
+    enSummary: 'Living-room ceiling concrete spalling exposing rusty rebar at SSP Blk B 12/F — afraid it will fall and hurt someone.',
+    segments: [
+      { at: 0.0, zh: '喂？姑娘你好呀，我係深水埗 B 座十二樓嘅陳婆婆。', en: 'Hello, Mrs. Chan calling from Sham Shui Po Blk B 12/F.' },
+      { at: 0.34, zh: '我屋企客廳天花啲石屎成塊剝落晒，見到入面生鏽鋼筋呀，', en: 'Living-room ceiling concrete spalled off, rusty rebar exposed.' },
+      { at: 0.72, zh: '好驚隨時跌落嚟砸親人，麻煩你幫我快啲搵師傅上嚟睇睇呀！', en: 'Afraid it falls on us — please send an inspector ASAP.' },
+    ],
+  },
+  {
+    key: 'leak',
+    audioUrl: '/audio/call_02_water_seepage_elec.mp3',
+    callerZh: '李伯伯 · 土瓜灣 4樓',
+    callerEn: 'Mr. Lee · To Kwa Wan 4/F',
+    transcript: '喂？唔該呀，我係土瓜灣舊唐樓四樓嘅李伯伯。我屋企電掣箱隔離嚴重滲水，啲水直接滴落個總掣度呀，好怕會跳掣火燭，你快啲幫手派人緊急跟進呀！',
+    enSummary: 'Severe water seepage next to electrical panel dripping onto main breaker at To Kwa Wan 4/F — fire/short-circuit risk!',
+    segments: [
+      { at: 0.0, zh: '喂？唔該呀，我係土瓜灣舊唐樓四樓嘅李伯伯。', en: 'Hello, Mr. Lee from To Kwa Wan tenement 4/F.' },
+      { at: 0.36, zh: '我屋企電掣箱隔離嚴重滲水，啲水直接滴落個總掣度呀，', en: 'Water leaking straight onto the main electrical breaker!' },
+      { at: 0.72, zh: '好怕會跳掣火燭，你快啲幫手派人緊急跟進呀！', en: 'Fear short-circuit & fire — urgent dispatch needed!' },
+    ],
+  },
+  {
+    key: 'window',
+    audioUrl: '/audio/call_03_window_hinge_typhoon.mp3',
+    callerZh: '何婆婆 · 旺角 8樓',
+    callerEn: 'Mrs. Ho · Mong Kok 8/F',
+    transcript: '你好呀姑娘，我係旺角八樓嘅何婆婆。我個廳度隻鋁窗啲拉釘鬆晒啦，今日打風吹到拍拍聲，好似就快跌落街咁，樓下好多街坊行過，你快啲幫我登記搵師傅整呀！',
+    enSummary: 'Loose aluminum window rivets rattling violently during typhoon at Mong Kok 8/F — falling hazard over pedestrians.',
+    segments: [
+      { at: 0.0, zh: '你好呀姑娘，我係旺角八樓嘅何婆婆。', en: 'Hello, Mrs. Ho calling from Mong Kok 8/F.' },
+      { at: 0.35, zh: '我個廳度隻鋁窗啲拉釘鬆晒啦，今日打風吹到拍拍聲，', en: 'Aluminum window rivets loose, rattling hard in typhoon.' },
+      { at: 0.7, zh: '好似就快跌落街咁，樓下好多街坊行過，快啲搵師傅整呀！', en: 'About to fall onto pedestrians — urgent MWIS repair!' },
+    ],
+  },
+];
 
 let localSession = {
   callSid: currentCallSid,
@@ -1297,23 +1384,24 @@ const I18N = {
     phoneTitle: '安居長者熱線',
     phoneIdle: '隨時接聽 · 粵 / EN',
     phoneLive: '通話中',
-    callBtnIdle: '📞 模擬長者致電',
-    callBtnActive: '📞 重新模擬致電',
+    callBtnIdle: '📞 接聽長者來電',
+    callBtnActive: '📞 接聽下一通來電',
     greeting: '你好！直接講廣東話或英文話我知屋企有咩問題，唔使填表。',
-    scSpall: '🧱 石屎剝落',
-    scLeak: '💧 天花滲水',
-    scGas: '🚨 煤氣漏氣 999',
-    inputPh: '輸入廣東話或英文...',
+    scSpall: '🧱 陳婆婆 · 石屎',
+    scLeak: '⚡ 李伯 · 滲水電掣',
+    scGas: '🪟 何婆婆 · 鋁窗',
+    inputPh: '輸入廣東話或英文（無咪可用文字）...',
     send: '發送',
     dtmf: '⌨️ 撥號盤',
     barge: '⚡ 插話打斷',
-    mic: '🎤 講話',
-    micListening: '🔴 聆聽中',
+    mic: '🎙️ 真人咪高峰實測',
+    micListening: '🔴 聆聽粵/EN中...',
+    stopAudio: '⏹ 停止',
     harbour: '維多利亞港',
     lblContractor: '派駐承辦商',
     lblEta: '預計到達',
     lblSaved: '節省成本',
-    noticeBtn: '📄 法定通知書',
+    noticeBtn: '🖨️ 列印屋宇署通報單',
     smsBtn: '💬 居民 SMS',
     sendSms: '發送 SMS',
     devTitle: '🛠️ 技術後台 · Twilio & 合規監控',
@@ -1346,23 +1434,24 @@ const I18N = {
     phoneTitle: 'Elderly Safety Hotline',
     phoneIdle: 'Ready · Yue / EN',
     phoneLive: 'On Call',
-    callBtnIdle: '📞 Simulate Elderly Call',
-    callBtnActive: '📞 Start New Call',
+    callBtnIdle: '📞 Answer Elder Call',
+    callBtnActive: '📞 Next Elder Call',
     greeting: 'Hello! Speak Cantonese or English to report any building hazard—no forms needed.',
-    scSpall: '🧱 Spalling',
-    scLeak: '💧 Water Leak',
-    scGas: '🚨 Gas Leak 999',
-    inputPh: 'Speak or type Cantonese / EN...',
+    scSpall: '🧱 Mrs. Chan · Spall',
+    scLeak: '⚡ Mr. Lee · Panel Leak',
+    scGas: '🪟 Mrs. Ho · Window',
+    inputPh: 'Type Cantonese / EN fallback...',
     send: 'Send',
     dtmf: '⌨️ Keypad',
     barge: '⚡ Barge-In',
-    mic: '🎤 Voice',
-    micListening: '🔴 Listening',
+    mic: '🎙️ Live Mic Test',
+    micListening: '🔴 Listening...',
+    stopAudio: '⏹ Stop',
     harbour: 'VICTORIA HARBOUR',
     lblContractor: 'Contractor',
     lblEta: 'ETA',
     lblSaved: 'ROI Saved',
-    noticeBtn: '📄 Statutory Notice',
+    noticeBtn: '🖨️ Print BD Report',
     smsBtn: '💬 Resident SMS',
     sendSms: 'Send SMS',
     devTitle: '🛠️ Dev · Twilio & Compliance',
@@ -1472,6 +1561,7 @@ function setUiLang(lang) {
   document.getElementById('lblEta').textContent = t('lblEta');
   document.getElementById('lblSaved').textContent = t('lblSaved');
   document.getElementById('dcNoticeBtn').textContent = t('noticeBtn');
+  document.getElementById('btnAudioStop').textContent = t('stopAudio');
   document.getElementById('dcSmsBtn').textContent = t('smsBtn');
   document.getElementById('btnSendSmsNow').textContent = t('sendSms');
   document.getElementById('devTitle').textContent = t('devTitle');
@@ -1552,10 +1642,43 @@ function pulseWaveform(peak = 0.92, durationMs = 1700) {
   }, durationMs);
 }
 
+function ensureAudioAnalyser() {
+  const audioEl = document.getElementById('elderAudio');
+  if (!audioEl) return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+    analyserNode = audioCtx.createAnalyser();
+    analyserNode.fftSize = 128;
+    analyserNode.smoothingTimeConstant = 0.78;
+    mediaSrcNode = audioCtx.createMediaElementSource(audioEl);
+    mediaSrcNode.connect(analyserNode);
+    analyserNode.connect(audioCtx.destination);
+    freqData = new Uint8Array(analyserNode.frequencyBinCount);
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return analyserNode;
+}
+
+function stopElderAudio() {
+  const audioEl = document.getElementById('elderAudio');
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.currentTime = 0;
+  }
+  clearInterval(liveSubtitleTimer);
+  document.getElementById('audioBar')?.classList.remove('playing');
+  waveTarget = callActive ? 0.22 : 0.14;
+}
+
 function startWaveformLoop() {
   const canvas = document.getElementById('waveCanvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  const audioEl = document.getElementById('elderAudio');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function draw() {
@@ -1563,53 +1686,200 @@ function startWaveformLoop() {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    waveEnergy += (waveTarget - waveEnergy) * 0.09;
-    wavePhase += reduced ? 0.01 : (0.045 + waveEnergy * 0.08);
-
+    const isPlayingRealAudio = audioEl && !audioEl.paused && !audioEl.ended && analyserNode && freqData;
     const isSos = localSession.state === 'EMERGENCY_999';
     const colors = isSos
-      ? ['rgba(220,38,38,0.88)', 'rgba(220,38,38,0.36)', 'rgba(220,38,38,0.16)']
-      : ['rgba(13,148,136,0.88)', 'rgba(13,148,136,0.35)', 'rgba(13,148,136,0.16)'];
+      ? ['rgba(220,38,38,0.90)', 'rgba(220,38,38,0.38)', 'rgba(220,38,38,0.16)']
+      : ['rgba(13,148,136,0.90)', 'rgba(13,148,136,0.36)', 'rgba(13,148,136,0.16)'];
 
-    const mid = h / 2;
-    const waves = [
-      { amp: 24 * waveEnergy, freq: 0.022, speed: 1.0, width: 2.2, color: colors[0] },
-      { amp: 16 * waveEnergy, freq: 0.032, speed: 1.45, width: 1.6, color: colors[1] },
-      { amp: 10 * waveEnergy, freq: 0.016, speed: 0.72, width: 1.2, color: colors[2] },
-    ];
-
-    for (const wv of waves) {
-      ctx.beginPath();
-      ctx.strokeStyle = wv.color;
-      ctx.lineWidth = wv.width;
-      for (let x = 0; x <= w; x += 3) {
-        const env = Math.sin((x / w) * Math.PI);
-        const y = mid + Math.sin(x * wv.freq + wavePhase * wv.speed) * wv.amp * env;
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+    if (isPlayingRealAudio) {
+      analyserNode.getByteFrequencyData(freqData);
+      let sum = 0;
+      const barCount = Math.min(44, freqData.length);
+      const step = w / barCount;
+      const barW = Math.max(3, step * 0.56);
+      const mid = h / 2;
+      ctx.fillStyle = colors[0];
+      for (let i = 0; i < barCount; i++) {
+        const norm = freqData[i] / 255;
+        sum += norm;
+        const barH = Math.max(4, norm * (h - 10));
+        ctx.beginPath();
+        ctx.roundRect(i * step + (step - barW) / 2, mid - barH / 2, barW, barH, 3);
+        ctx.fill();
       }
-      ctx.stroke();
+      waveEnergy = Math.max(0.25, (sum / barCount) * 1.45);
+      wavePhase += 0.08;
+    } else {
+      waveEnergy += (waveTarget - waveEnergy) * 0.09;
+      wavePhase += reduced ? 0.01 : (0.045 + waveEnergy * 0.08);
+      const mid = h / 2;
+      const waves = [
+        { amp: 24 * waveEnergy, freq: 0.022, speed: 1.0, width: 2.2, color: colors[0] },
+        { amp: 16 * waveEnergy, freq: 0.032, speed: 1.45, width: 1.6, color: colors[1] },
+        { amp: 10 * waveEnergy, freq: 0.016, speed: 0.72, width: 1.2, color: colors[2] },
+      ];
+      for (const wv of waves) {
+        ctx.beginPath();
+        ctx.strokeStyle = wv.color;
+        ctx.lineWidth = wv.width;
+        for (let x = 0; x <= w; x += 3) {
+          const env = Math.sin((x / w) * Math.PI);
+          const y = mid + Math.sin(x * wv.freq + wavePhase * wv.speed) * wv.amp * env;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
     }
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);
 }
 
-function startElderlyCall() {
-  resetCallSession();
+async function playElderCallClip(clip) {
+  if (!clip) return;
+  resetCallSession(false);
   ensureCallStarted();
-  pulseWaveform(0.82, 1600);
-  speakTts(t('greeting'), uiLang === 'zh' ? 'zh-HK' : 'en-US');
+  stopElderAudio();
+
+  const audioEl = document.getElementById('elderAudio');
+  const bar = document.getElementById('audioBar');
+  const lbl = document.getElementById('audioCallerLabel');
+  if (lbl) lbl.textContent = `🔊 ${uiLang === 'zh' ? clip.callerZh : clip.callerEn}`;
+  bar?.classList.add('playing');
+
+  // Create live Cantonese-to-English code-switch transcript bubble synchronized to audio playback
+  const box = document.getElementById('chat');
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble caller';
+  const zhEl = document.createElement('div');
+  const enEl = document.createElement('div');
+  enEl.className = 'bubble-en';
+  zhEl.textContent = clip.segments[0].zh;
+  enEl.textContent = clip.segments[0].en;
+  bubble.appendChild(zhEl);
+  bubble.appendChild(enEl);
+  box.appendChild(bubble);
+  box.scrollTop = box.scrollHeight;
+
+  logWire('WS TX -> /ws', { type: 'setup', callSid: currentCallSid, audioAsset: clip.audioUrl, transcriptionLanguage: 'yue-Hant-HK' });
+
+  let triageFired = false;
+  const runClipTriage = async () => {
+    if (triageFired) return;
+    triageFired = true;
+    await triageViaBackend(clip.transcript, `fish_audio:${clip.key}`);
+  };
+
+  if (audioEl) {
+    ensureAudioAnalyser();
+    audioEl.src = clip.audioUrl;
+    audioEl.currentTime = 0;
+
+    let shownIdx = 0;
+    clearInterval(liveSubtitleTimer);
+    liveSubtitleTimer = setInterval(() => {
+      const dur = audioEl.duration && isFinite(audioEl.duration) ? audioEl.duration : 15;
+      const pct = Math.min(1, audioEl.currentTime / dur);
+      let nextIdx = 0;
+      for (let i = 0; i < clip.segments.length; i++) {
+        if (pct >= clip.segments[i].at) nextIdx = i;
+      }
+      if (nextIdx !== shownIdx) {
+        shownIdx = nextIdx;
+        zhEl.textContent = clip.segments.slice(0, nextIdx + 1).map((s) => s.zh).join('');
+        enEl.textContent = clip.segments[nextIdx].en;
+        box.scrollTop = box.scrollHeight;
+      }
+      if (pct >= 0.92 || audioEl.ended) {
+        clearInterval(liveSubtitleTimer);
+        zhEl.textContent = clip.transcript;
+        enEl.textContent = clip.enSummary;
+        runClipTriage();
+      }
+    }, 140);
+
+    audioEl.onended = () => {
+      clearInterval(liveSubtitleTimer);
+      bar?.classList.remove('playing');
+      zhEl.textContent = clip.transcript;
+      enEl.textContent = clip.enSummary;
+      runClipTriage();
+    };
+
+    try {
+      await audioEl.play();
+    } catch {
+      // Autoplay fallback if browser blocks Web Audio play: still run deterministic triage cleanly
+      clearInterval(liveSubtitleTimer);
+      bar?.classList.remove('playing');
+      zhEl.textContent = clip.transcript;
+      enEl.textContent = clip.enSummary;
+      pulseWaveform(0.85, 1600);
+      await runClipTriage();
+    }
+  } else {
+    zhEl.textContent = clip.transcript;
+    enEl.textContent = clip.enSummary;
+    await runClipTriage();
+  }
+}
+
+async function triageViaBackend(utterance, source = 'api_triage') {
+  const reqPayload = { callSid: currentCallSid, utterance, source };
+  logWire('HTTP TX -> /api/triage', reqPayload);
+  // Mirror authentic Twilio ConversationRelay prompt JSON frame into the drawer stream
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    const relayPrompt = { type: 'prompt', voicePrompt: utterance, last: true };
+    logWire('WS TX -> /ws', relayPrompt);
+  }
+  const res = await fetch('/api/triage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(reqPayload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    addMsg(data.error || `Triage error (${res.status})`, 'sys');
+    return null;
+  }
+  logWire('HTTP RX <- /api/triage', {
+    code: data.code,
+    severity: data.severity,
+    district: data.district,
+    statutoryRef: data.statutoryRef,
+    triageLatencyMs: data.triageLatencyMs,
+  });
+  lastSpokenReply = data.reply || '';
+  const isSos = data.action === 'escalate_999';
+  addMsg(lastSpokenReply, isSos ? 'sos' : 'agent');
+  updateFsmUi({
+    callSid: currentCallSid,
+    state: isSos ? 'EMERGENCY_999' : 'DISPATCH_CONFIRMED',
+    turnCount: (localSession.turnCount || 0) + 1,
+    interruptCount: localSession.interruptCount || 0,
+  });
+  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  if (data.ticket?.id) selectedTicketId = data.ticket.id;
+  if (data.smsReceipt) {
+    renderSmsReceiptCard(data.smsReceipt);
+    document.getElementById('smsDeliveryStatus').textContent = '';
+  }
+  pulseWaveform(isSos ? 1.0 : 0.8, 1800);
+  await loadTickets(true);
+  return data;
+}
+
+function startElderlyCall() {
+  const clip = ELDER_CALL_CLIPS[activeCallClipIdx % ELDER_CALL_CLIPS.length];
+  activeCallClipIdx = (activeCallClipIdx + 1) % ELDER_CALL_CLIPS.length;
+  playElderCallClip(clip);
 }
 
 function triggerScenario(kind) {
-  ensureCallStarted();
-  const scripts = {
-    spall: '深水埗六樓B室天花石屎爆開，見到生鏽鋼筋！',
-    leak: '旺角十二樓三號水喉爆裂，成屋滲水呀！',
-    gas: '救命呀！紅磡廚房聞到好大陣煤氣漏氣味，頭好暈！',
-  };
-  sendTurn(scripts[kind]);
+  const clip = ELDER_CALL_CLIPS.find((c) => c.key === kind) || ELDER_CALL_CLIPS[0];
+  playElderCallClip(clip);
 }
 
 function runDevPreset(utterance) {
@@ -1870,6 +2140,7 @@ async function sendTurn(override) {
 
 async function simulateBargeIn() {
   ensureCallStarted();
+  stopElderAudio();
   if ('speechSynthesis' in window) {
     try { speechSynthesis.cancel(); } catch {}
   }
@@ -1897,7 +2168,8 @@ async function simulateBargeIn() {
   if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
 }
 
-function resetCallSession() {
+function resetCallSession(stopAudio = true) {
+  if (stopAudio) stopElderAudio();
   if ('speechSynthesis' in window) {
     try { speechSynthesis.cancel(); } catch {}
   }
@@ -1936,20 +2208,45 @@ function addMsg(txt, cls) {
 function toggleMic(btn) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    addMsg(uiLang === 'zh' ? '瀏覽器不支援咪高峰，請按下方情境鍵。' : 'SpeechRecognition unavailable; tap a scenario pill.', 'sys');
+    addMsg(uiLang === 'zh' ? '瀏覽器暫不支援真人語音辨識，已切換至文字輸入框實測 /api/triage。' : 'SpeechRecognition unavailable — focused text box for /api/triage fallback.', 'sys');
+    document.getElementById('inp')?.focus();
     return;
   }
+  stopElderAudio();
   ensureCallStarted();
   const r = new SR();
-  r.lang = uiLang === 'en' ? 'en-US' : 'zh-HK';
+  r.lang = uiLang === 'en' ? 'en-HK' : 'yue-Hant-HK';
+  r.interimResults = false;
+  r.maxAlternatives = 1;
   btn.textContent = t('micListening');
-  pulseWaveform(0.7, 5000);
-  r.onresult = (e) => {
+  btn.classList.add('active');
+  pulseWaveform(0.72, 6000);
+  r.onresult = async (e) => {
     btn.textContent = t('mic');
-    sendTurn(e.results[0][0].transcript);
+    btn.classList.remove('active');
+    const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+    if (transcript) {
+      addMsg(transcript, 'caller');
+      await triageViaBackend(transcript, 'live_mic_speech_recognition');
+    }
   };
-  r.onerror = () => { btn.textContent = t('mic'); };
-  r.start();
+  r.onerror = () => {
+    btn.textContent = t('mic');
+    btn.classList.remove('active');
+    addMsg(uiLang === 'zh' ? '未取得咪高峰權限，請改用下方文字輸入框送入 /api/triage。' : 'Mic permission unavailable — type below to test /api/triage.', 'sys');
+    document.getElementById('inp')?.focus();
+  };
+  r.onend = () => {
+    btn.textContent = t('mic');
+    btn.classList.remove('active');
+  };
+  try {
+    r.start();
+  } catch {
+    btn.textContent = t('mic');
+    btn.classList.remove('active');
+    document.getElementById('inp')?.focus();
+  }
 }
 
 function logWire(dir, obj) {
@@ -2022,6 +2319,7 @@ function shortCategory(ticket) {
   if (ticket.escalatedTo999) return uiLang === 'zh' ? '999 緊急生命危險' : '999 Life-Safety Emergency';
   if (uiLang === 'en') {
     if (ticket.code === 'MBIS-SPALL-01') return 'Concrete Spalling';
+    if (ticket.code === 'MWIS-WINDOW-06') return 'Loose Window (MWIS)';
     if (ticket.code === 'CAP344-LEAK-02') return 'Water Seepage';
     if (ticket.code === 'FIRE-EXIT-03') return 'Fire Door Hazard';
     if (ticket.code === 'LIFT-COMMON-04') return 'Lift / Common Fault';
@@ -2090,7 +2388,7 @@ function renderMapAndCard() {
   etaEl.className = 'dc-metric-v ' + (isSos ? 'crimson' : 'teal');
 
   document.getElementById('dcSaved').textContent = `HK$ ${Number(roi.totalNetSavingsHkd || 0).toLocaleString('en-US')}`;
-  document.getElementById('dcNoticeBtn').href = `/api/tickets/${encodeURIComponent(active.id)}/notice`;
+  document.getElementById('dcNoticeBtn').href = `/api/tickets/${encodeURIComponent(active.id)}/notice?autoprint=1`;
 
   renderSmsReceiptCard(active.smsReceipt || null);
 }

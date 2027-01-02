@@ -111,6 +111,18 @@ const COLLOQUIAL_SLANG_RULES = [
     categoryHint: 'MBIS-SPALL-01',
   },
   {
+    id: 'SLANG_LOOSE_WINDOW_123',
+    pattern: /鋁窗.{0,6}(?:拉釘|窗鉸).{0,4}鬆|鋁窗鬆|窗鉸鬆|拉釘鬆晒|隻窗.{0,8}跌落街|拍拍聲/i,
+    canonicalTag: '鋁窗拉釘鬆脫 MWIS_WINDOW',
+    categoryHint: 'MWIS-WINDOW-06',
+  },
+  {
+    id: 'SLANG_ELEC_SEEP_999',
+    pattern: /電掣箱.{0,10}滲水|滴落.{0,6}總掣|總掣.{0,6}(?:滴水|滲水|漏水)/i,
+    canonicalTag: '漏電 火燭 999_ELECTRICAL_HAZARD CAP344_PIPE_BURST',
+    categoryHint: 'LIFE-SAFETY-999',
+  },
+  {
     id: 'SLANG_FIRE_DOOR_572',
     pattern: /防煙門閂唔埋|走火通道塞住|後樓梯塞滿|防煙門頂住/i,
     canonicalTag: '防煙門走火通道雜物阻塞 CAP572_FIRE_EXIT',

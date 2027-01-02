@@ -43,6 +43,19 @@ export const DEFECT_RULES = [
     nextActionEn: 'Logged a 48-hour moisture meter inspection and prepared a timestamped Joint Office / IO escalation record.',
   },
   {
+    code: 'MWIS-WINDOW-06',
+    severity: 'HIGH',
+    slaHours: 12,
+    statutoryRef: 'Buildings Ordinance (Cap. 123) §30C / MWIS Mandatory Window Inspection Scheme',
+    keywords:
+      /鋁窗|窗鉸|拉釘|鬆窗|窗框鬆|隻窗.*跌|window\s*hinge|loose\s*window|falling\s*window|rivet|MWIS_WINDOW/i,
+    zhName: '高空鋁窗拉釘／窗鉸鬆脫危險（MWIS）',
+    enName: 'Loose Aluminum Window Hinge / Rivet Falling Hazard (MWIS)',
+    unitCostHkd: 3200,
+    nextActionZh: '已即時派發第123章強制驗窗（MWIS）合資格人士 12 小時內緊急穩固跟進，請立即關緊該窗並避免靠近窗邊。',
+    nextActionEn: 'Dispatched an urgent 12-hour Cap. 123 MWIS Qualified Person check. Please keep the window shut and stay clear during strong winds.',
+  },
+  {
     code: 'FIRE-EXIT-03',
     severity: 'HIGH',
     slaHours: 12,
@@ -125,7 +138,7 @@ export function extractBuildingAndUnit(text = '') {
   // - Code-switched / English HK floors: "6/F Flat B", "6/F B 室", "5/F", "12/F 3號"
   // - Standalone flat/room/level: "Flat 6B", "Unit 12A", "Room 304", "304室", "天台", "地舖", "閣樓", "地下大堂", "G/F", "R/F"
   const floorOrUnitRegex =
-    /(\d{1,3}\s*樓(?:\s*(?:至|-)\s*\d{1,3}\s*樓)?(?:\s*(?:[A-Z]\s*室|\d{1,4}\s*號(?:室|房|單位)?|[A-H]\b|室))?|\d{1,3}\s*\/F(?:\s*(?:至|-)\s*\d{1,3}\s*\/F)?(?:,?\s*(?:Flat|Unit|Room)\s+(?:\d{1,4}[A-Z]?|[A-H]\b)|\s*[A-Z]\s*室|\s+\d{1,4}\s*號(?:室|房)?)?|\b(?:Flat|Unit|Room)\s+(?:\d{1,4}[A-Z]?|[B-H]\b)|\b(?:Flat|Unit)\s+A\b|\d{2,4}\s*室|\b[A-Z]\s*室|平台|天台|地舖|地下舖|地下大堂|閣樓|\b(?:G|R|M)\/F\b)/i;
+    /((?:[A-Z]\s*座\s*)?\d{1,3}\s*樓(?:\s*(?:至|-)\s*\d{1,3}\s*樓)?(?:\s*(?:[A-Z]\s*室|\d{1,4}\s*號(?:室|房|單位)?|[A-H]\b|室))?|\d{1,3}\s*\/F(?:\s*(?:至|-)\s*\d{1,3}\s*\/F)?(?:,?\s*(?:Flat|Unit|Room)\s+(?:\d{1,4}[A-Z]?|[A-H]\b)|\s*[A-Z]\s*室|\s+\d{1,4}\s*號(?:室|房)?)?|\b(?:Flat|Unit|Room)\s+(?:\d{1,4}[A-Z]?|[B-H]\b)|\b(?:Flat|Unit)\s+A\b|\d{2,4}\s*室|\b[A-Z]\s*室|平台|天台|地舖|地下舖|地下大堂|閣樓|\b(?:G|R|M)\/F\b)/i;
 
   let unitMatch = src.match(floorOrUnitRegex);
   // Guard against lowercase English "flat a ..." article false positive
@@ -191,6 +204,7 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
     const ticketId = `SOS-999-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const district = location.hasDistrict ? location.district : (session.knownDistrict || 'Hong Kong Aging Tenement');
     const unit = location.hasUnit ? location.unit : (session.knownUnit || 'Pending confirmation');
+    const underlyingMatch = matchDefectRule(text);
     const sha256 = computeTicketSha256({
       id: ticketId,
       createdAt: timestamp,
@@ -204,11 +218,15 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
       createdAt: timestamp,
       lang,
       codeSwitched: nlp.isCodeSwitched,
+      matchedCodes: ['LIFE-SAFETY-999', ...underlyingMatch.matchedCodes],
       severity: 'CRITICAL_999',
       code: 'LIFE-SAFETY-999',
       category: lang === 'zh-HK' ? '即時生命安全危機（氣體／火警／塌落／受困）' : 'CRITICAL LIFE-SAFETY EMERGENCY',
-      statutoryRef: 'Immediate Hong Kong 999 Emergency Services Escalation (Zero AI Delay)',
+      statutoryRef: underlyingMatch.isSpecificDefect
+        ? `Immediate Hong Kong 999 Emergency Services Escalation (Zero AI Delay) · Linked ${underlyingMatch.rule.statutoryRef}`
+        : 'Immediate Hong Kong 999 Emergency Services Escalation (Zero AI Delay)',
       district,
+      canonicalDistrict: location.canonicalDistrict || '',
       unit,
       transcript: text,
       slaHours: 0,
@@ -249,6 +267,7 @@ export function evaluateVoiceUtterance(utterance, session = {}) {
     category: lang === 'zh-HK' ? matched.zhName : matched.enName,
     statutoryRef: matched.statutoryRef,
     district,
+    canonicalDistrict: location.canonicalDistrict || '',
     unit,
     transcript: text,
     slaHours: matched.slaHours,

@@ -95,6 +95,17 @@ export const TRADE_PROFILES = {
     handleTimeSavedSec: 780,
     roiReason: 'Prevents multi-floor ceiling plaster damage & IO neighbor litigation mediation cost',
   },
+  'MWIS-WINDOW-06': {
+    tradeEn: 'Cap. 123 §30C MWIS Qualified Person & Window Make-Safe Crew',
+    tradeZh: '第123章強制驗窗（MWIS）合資格人士及鋁窗穩固工程隊',
+    regLicense: 'BD-MWIS-QP-3391 / RMWC(II)-4182',
+    estRepairHkd: 3200,
+    workPrepMin: 40,
+    callCenterSavingsHkd: 175,
+    avoidedEscalationHkd: 8500,
+    handleTimeSavedSec: 810,
+    roiReason: 'Prevents falling aluminum window third-party injury & Cap. 123 §30C default-works penalty',
+  },
   'FIRE-EXIT-03': {
     tradeEn: 'Cap. 572 Registered Fire Service Installation (FSI) & Clearance Team',
     tradeZh: '第572章註冊消防裝置承辦商及走火通道清理隊',
@@ -353,12 +364,20 @@ export function escapeHtml(str) {
  * Renders Official Print-Ready Bilingual (Traditional Chinese + English)
  * Buildings Ordinance (Cap. 123 / Cap. 344) Incident Dispatch & SHA-256 Voice Audit Notice
  */
-export function renderStatutoryNoticeHtml({ ticket, ledgerEntry = null, ledgerIntegrity = { valid: true, totalEntries: 1, headHash: GENESIS_HASH } }) {
+export function renderStatutoryNoticeHtml({
+  ticket,
+  ledgerEntry = null,
+  ledgerIntegrity = { valid: true, totalEntries: 1, headHash: GENESIS_HASH },
+  autoPrint = false,
+}) {
   const d = ticket.dispatch || assignContractorAndRoi(ticket);
   const blockIdx = ledgerEntry ? `#${ledgerEntry.index}` : (ticket.ledgerBlockIndex !== undefined ? `#${ticket.ledgerBlockIndex}` : '#0');
   const prevHash = ledgerEntry ? ledgerEntry.prevHash : GENESIS_HASH;
   const entryHash = ledgerEntry ? ledgerEntry.entryHash : (ticket.ledgerEntryHash || ticket.sha256);
   const is999 = Boolean(ticket.escalatedTo999);
+  const autoPrintTag = autoPrint
+    ? '\n<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},180);});</script>'
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="zh-HK">
@@ -394,15 +413,15 @@ export function renderStatutoryNoticeHtml({ ticket, ledgerEntry = null, ledgerIn
 </head>
 <body>
   <div class="toolbar">
-    <div style="font-size:.82rem;color:#475569">CivicVoice HK v3.0 · Official Bilingual Statutory Record (${escapeHtml(ticket.id)})</div>
-    <button class="print-btn" onclick="window.print()">🖨️ Print / Save PDF (列印／儲存法定通知書)</button>
+    <div style="font-size:.82rem;color:#475569">CivicVoice HK v4.5 · 屋宇署第123章緊急通報單 / Official Bilingual Statutory Record (${escapeHtml(ticket.id)})</div>
+    <button class="print-btn" onclick="window.print()">🖨️ 列印屋宇署通報單 / Print PDF</button>
   </div>
   <article class="sheet">
     <div class="banner">
       <div>
         <div class="title-zh">香港樓宇安全語音分流及法定維修派單通知書</div>
         <div class="title-en">Buildings Ordinance (Cap. 123 / Cap. 344) Incident Dispatch &amp; SHA-256 Voice Audit Notice</div>
-        <div style="font-size:.78rem;color:#475569;margin-top:4px">Issued by CivicVoice HK Automated Elderly Building-Safety Hotline (Twilio ConversationRelay)</div>
+        <div style="font-size:.78rem;color:#475569;margin-top:4px">Buildings Department Cap. 123 Emergency Dispatch Report · CivicVoice HK (Twilio ConversationRelay)</div>
       </div>
       <div class="stamp">
         ${is999 ? '🚨 CRITICAL 999 ESCALATION<br>即時生命安全緊急轉介' : `SLA: ${escapeHtml(ticket.slaHours)} HOURS<br>法定跟進級別：${escapeHtml(ticket.severity)}`}
@@ -452,7 +471,7 @@ export function renderStatutoryNoticeHtml({ ticket, ledgerEntry = null, ledgerIn
         </div>
       </div>
     </div>
-  </article>
+  </article>${autoPrintTag}
 </body>
 </html>`;
 }

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildConversationRelayTwiml } from './triage.mjs';
+import { buildConversationRelayTwiml, evaluateVoiceUtterance } from './triage.mjs';
 import { enhanceReplyWithByoLlm } from './llm-bridge.mjs';
 import { createConversationFsm, FSM_STATES } from './conversation-fsm.mjs';
 import {
@@ -34,6 +34,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const AUDIO_DIR = path.join(PUBLIC_DIR, 'audio');
 const MAX_BODY_BYTES = 262_144; // 256 KB HTTP DoS guard
 const MAX_WS_BUFFER = 131_072; // 128 KB WebSocket partial-frame DoS guard
 const SEC_HEADERS = {
@@ -156,7 +157,7 @@ export function createCivicVoiceServer(options = {}) {
         const integrity = auditLedger.verify();
         return sendJson(res, 200, {
           ok: true,
-          version: '3.0.0',
+          version: '4.5.0',
           service: 'civicvoice-hk',
           signatureVerificationMode: getSignatureVerificationStatus(getAuthToken()),
           tickets: tickets.length,
@@ -197,6 +198,90 @@ export function createCivicVoiceServer(options = {}) {
         const xml = buildConversationRelayTwiml({ wsUrl: `${proto}://${host}/ws`, lang });
         res.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8', ...SEC_HEADERS });
         return res.end(xml);
+      }
+
+      // 2a. Direct Deterministic Cantonese/English Triage API (v4.5: Fish Audio clips + Live Mic -> Cap. 123 / 999)
+      if (url.pathname === '/api/triage' && req.method === 'POST') {
+        const t0 = performance.now();
+        const body = await readJsonBody(req);
+        const utterance = String(body.utterance || body.transcript || '').trim();
+        if (!utterance) {
+          return sendJson(res, 400, { error: 'utterance is required' });
+        }
+        const callSid = String(body.callSid || `CA-TRIAGE-${crypto.randomBytes(3).toString('hex').toUpperCase()}`);
+        const evaluated = evaluateVoiceUtterance(utterance, { lang: body.lang || 'zh-HK' });
+        const triageLatencyMs = Number((performance.now() - t0).toFixed(2));
+        triageLatenciesMs.push(triageLatencyMs);
+        if (triageLatenciesMs.length > 200) triageLatenciesMs.shift();
+
+        const ticket = evaluated.ticket;
+        ticket.callSid = callSid;
+        ticket.fsmState = ticket.escalatedTo999 ? FSM_STATES.EMERGENCY_999 : FSM_STATES.DISPATCH_CONFIRMED;
+        const awaitingLocation = !evaluated.location?.hasDistrict && !evaluated.location?.hasUnit;
+        assignContractorAndRoi(ticket, { awaitingLocation: ticket.escalatedTo999 ? false : awaitingLocation });
+
+        if (!body.dryRun) {
+          const block = auditLedger.append({
+            eventType: ticket.escalatedTo999 ? 'EMERGENCY_999_ESCALATED' : 'DISPATCH_CONFIRMED',
+            ticketId: ticket.id,
+            callSid,
+            summary: {
+              code: ticket.code,
+              severity: ticket.severity,
+              district: ticket.district,
+              unit: ticket.unit,
+              dispatchId: ticket.dispatch.dispatchId,
+              contractor: ticket.dispatch.contractorNameEn,
+              etaMinutes: ticket.dispatch.etaMinutes,
+              estRepairHkd: ticket.estRepairHkd,
+              savingsHkd: ticket.dispatch.roi.totalNetSavingsHkd,
+              voiceSha256: ticket.sha256,
+              source: body.source || 'api_triage',
+            },
+          });
+          ticket.ledgerBlockIndex = block.index;
+          ticket.ledgerEntryHash = block.entryHash;
+          ticket.smsReceipt = buildBilingualSmsReceipt(ticket);
+          tickets.unshift(ticket);
+        } else {
+          ticket.smsReceipt = buildBilingualSmsReceipt(ticket);
+        }
+
+        const enhanced = await enhanceReplyWithByoLlm({ utterance, triageResult: evaluated });
+        liveLogs.unshift({
+          ts: new Date().toISOString(),
+          channel: body.source || 'api_triage',
+          callSid,
+          fsmState: ticket.fsmState,
+          utterance,
+          action: evaluated.action,
+          llmProvider: enhanced.llmProvider,
+          ticketId: ticket.id,
+        });
+
+        return sendJson(res, 200, {
+          ok: true,
+          callSid,
+          action: evaluated.action,
+          severity: ticket.severity,
+          code: ticket.code,
+          category: ticket.category,
+          statutoryRef: ticket.statutoryRef,
+          district: ticket.district,
+          canonicalDistrict: evaluated.location?.canonicalDistrict || '',
+          unit: ticket.unit,
+          lang: evaluated.lang,
+          codeSwitched: Boolean(evaluated.nlp?.isCodeSwitched),
+          matchedCodes: ticket.matchedCodes || [ticket.code],
+          matchedSlang: evaluated.nlp?.matchedSlang || [],
+          reply: enhanced.reply,
+          llmProvider: enhanced.llmProvider,
+          triageLatencyMs,
+          ticket,
+          smsReceipt: ticket.smsReceipt,
+          kpis: getKpis(),
+          ledgerIntegrity: auditLedger.verify(),
+        });
       }
 
       // 2. Multi-Turn Phone Simulator / HTTP Fallback Turn Endpoint
@@ -343,10 +428,12 @@ export function createCivicVoiceServer(options = {}) {
         if (!ticket) {
           return sendJson(res, 404, { error: `Ticket ${ticketId} not found` });
         }
+        const autoPrint = url.searchParams.get('autoprint') === '1' || url.searchParams.get('print') === '1';
         const html = renderStatutoryNoticeHtml({
           ticket,
           ledgerEntry: auditLedger.findLatestForTicket(ticket.id),
           ledgerIntegrity: auditLedger.verify(),
+          autoPrint,
         });
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
@@ -395,6 +482,57 @@ export function createCivicVoiceServer(options = {}) {
           signatureVerificationMode: getSignatureVerificationStatus(getAuthToken()),
           ledgerIntegrity,
         });
+      }
+
+      // 8a. Serve validated Fish Audio Cantonese MP3 assets with HTTP Range support (v4.5)
+      if (url.pathname.startsWith('/audio/')) {
+        let decodedPath = '';
+        try {
+          decodedPath = decodeURIComponent(url.pathname);
+        } catch {
+          return sendJson(res, 400, { error: 'Invalid audio path' });
+        }
+        if (decodedPath.includes('..') || !/^\/audio\/[a-zA-Z0-9._-]+\.mp3$/.test(decodedPath)) {
+          return sendJson(res, 404, { error: 'Audio asset not found' });
+        }
+        const safeName = path.basename(decodedPath);
+        const audioPath = path.join(AUDIO_DIR, safeName);
+        if (!path.resolve(audioPath).startsWith(path.resolve(AUDIO_DIR) + path.sep)) {
+          return sendJson(res, 404, { error: 'Audio asset not found' });
+        }
+        try {
+          const data = await fs.readFile(audioPath);
+          const total = data.length;
+          const rangeHeader = req.headers.range;
+          if (rangeHeader) {
+            const m = String(rangeHeader).match(/bytes=(\d+)-(\d*)/);
+            if (m) {
+              const start = Number(m[1]);
+              const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+              if (start >= 0 && start <= end && start < total) {
+                res.writeHead(206, {
+                  'Content-Type': 'audio/mpeg',
+                  'Content-Range': `bytes ${start}-${end}/${total}`,
+                  'Accept-Ranges': 'bytes',
+                  'Content-Length': String(end - start + 1),
+                  'Cache-Control': 'public, max-age=3600',
+                  ...SEC_HEADERS,
+                });
+                return res.end(data.subarray(start, end + 1));
+              }
+            }
+          }
+          res.writeHead(200, {
+            'Content-Type': 'audio/mpeg',
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(total),
+            'Cache-Control': 'public, max-age=3600',
+            ...SEC_HEADERS,
+          });
+          return res.end(data);
+        } catch {
+          return sendJson(res, 404, { error: 'Audio asset not found' });
+        }
       }
 
       // 8. Serve static Dispatcher + Browser Voice Simulator UI
@@ -619,8 +757,9 @@ if (isMain) {
   const port = Number(process.env.PORT || 3288);
   const server = createCivicVoiceServer();
   server.listen(port, () => {
-    console.log(`CivicVoice HK v3.0 (Twilio ConversationRelay Server) live on http://localhost:${port}`);
+    console.log(`CivicVoice HK v4.5 (Twilio ConversationRelay Server) live on http://localhost:${port}`);
     console.log(`  TwiML Webhook: POST http://localhost:${port}/twiml`);
+    console.log(`  Direct Triage: POST http://localhost:${port}/api/triage`);
     console.log(`  WebSocket URL: ws://localhost:${port}/ws`);
     console.log(`  Estate Risk:   GET  http://localhost:${port}/api/analytics/estate-risk`);
     console.log(`  CSV Ledger:    GET  http://localhost:${port}/api/ledger/export.csv`);
