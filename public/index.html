@@ -3,289 +3,1430 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CivicVoice HK v3.0 — Twilio ConversationRelay Elderly Building-Safety Mission Control</title>
+<title>安居聲線 CivicVoice HK — 長者樓宇安全語音派單</title>
 <style>
-  :root { --bg: #070b14; --panel: #0f172a; --card: #182338; --line: #293856; --ink: #f8fafc; --muted: #94a3b8; --red: #ef4444; --green: #10b981; --cyan: #22d3ee; --amber: #f59e0b; --purple: #a78bfa; }
+  :root {
+    --bg: #F8FAFC;
+    --surface: #FFFFFF;
+    --subtle: #F1F5F9;
+    --line: #E2E8F0;
+    --line-strong: #CBD5E1;
+    --ink: #0F172A;
+    --ink-2: #475569;
+    --muted: #64748B;
+    --teal: #0D9488;
+    --teal-dark: #0F766E;
+    --teal-soft: #F0FDFA;
+    --teal-line: #99F6E4;
+    --green: #059669;
+    --green-hover: #047857;
+    --crimson: #DC2626;
+    --crimson-soft: #FEF2F2;
+    --crimson-line: #FECACA;
+    --amber: #D97706;
+    --amber-soft: #FFFBEB;
+    --amber-line: #FDE68A;
+    --radius-lg: 24px;
+    --radius-md: 16px;
+    --radius-sm: 10px;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 30px -16px rgba(15, 23, 42, 0.10);
+    --shadow-float: 0 8px 28px -8px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.05);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang HK", "Noto Sans TC", "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 48px; }
-  header { background: linear-gradient(125deg, #090f1f 0%, #7f1d1d 52%, #172554 100%); padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,.14); }
-  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
-  .hrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  h1 { font-size: 1.32rem; font-weight: 800; letter-spacing: -.2px; }
-  .sub { font-size: .82rem; color: rgba(255,255,255,.85); margin-top: 3px; }
-  .pill { font-size: .72rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.26); }
-  .pill.live { background: rgba(16,185,129,.22); border-color: #34d399; color: #a7f3d0; }
-  .pill.fallback { background: rgba(245,158,11,.22); border-color: #fbbf24; color: #fde68a; }
-  .pill.danger { background: rgba(239,68,68,.24); border-color: #f87171; color: #fecaca; }
-  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 15px; }
-  @media (max-width: 960px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
-  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-  .kpi-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .kpi-val { font-size: 1.28rem; font-weight: 800; margin-top: 4px; color: #f8fafc; }
-  .kpi-sub { font-size: .73rem; color: #93c5fd; margin-top: 2px; }
-  .grid { display: grid; grid-template-columns: .98fr 1.22fr; gap: 16px; margin-top: 16px; }
-  @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-  .card h2 { font-size: .98rem; margin-bottom: 10px; color: #67e8f9; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .fsm-bar { background: #060a13; border: 1px solid var(--line); border-radius: 11px; padding: 10px 11px; margin-bottom: 10px; }
-  .fsm-steps { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-  .fsm-step { font-size: .68rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #131c2e; color: #64748b; border: 1px solid #1e293b; transition: all .18s; }
-  .fsm-step.active { background: rgba(34,211,238,.18); color: #67e8f9; border-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,.22); }
-  .fsm-step.sos.active { background: rgba(239,68,68,.28); color: #fecaca; border-color: #ef4444; box-shadow: 0 0 12px rgba(239,68,68,.4); }
-  .fsm-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: .72rem; color: #94a3b8; margin-top: 7px; font-family: ui-monospace, monospace; }
-  .phone-screen { background: #050811; border: 2px solid var(--line); border-radius: 16px; padding: 14px; min-height: 235px; display: flex; flex-direction: column; gap: 9px; max-height: 300px; overflow-y: auto; }
-  .msg { padding: 9px 12px; border-radius: 11px; font-size: .84rem; line-height: 1.52; max-width: 93%; }
-  .msg.caller { align-self: flex-end; background: #1d4ed8; color: #fff; }
-  .msg.agent { align-self: flex-start; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
-  .msg.sos { align-self: flex-start; background: rgba(127,29,29,.78); border: 2px solid var(--red); color: #fee2e2; font-weight: 700; }
-  .msg.sys { align-self: center; background: rgba(167,139,250,.14); border: 1px dashed #8b5cf6; color: #ddd6fe; font-size: .75rem; padding: 5px 10px; }
-  .row { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap; }
-  input[type="text"] { flex: 1; min-width: 200px; background: var(--card); border: 1px solid var(--line); color: #fff; border-radius: 9px; padding: 9px 12px; font: inherit; font-size: .86rem; }
-  .btn { background: var(--cyan); color: #042f2e; border: none; padding: 9px 13px; border-radius: 9px; font-weight: 800; font-size: .82rem; cursor: pointer; }
-  .btn-red { background: var(--red); color: #fff; }
-  .btn-amber { background: rgba(245,158,11,.18); color: #fde68a; border: 1px solid #f59e0b; padding: 8px 11px; border-radius: 9px; font-size: .78rem; font-weight: 800; cursor: pointer; }
-  .btn-ghost { background: var(--card); color: #e2e8f0; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; font-size: .76rem; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
-  .btn-ghost:hover { border-color: #38bdf8; }
-  .btn-csv { border-color: #10b981; color: #6ee7b7; background: rgba(16,185,129,.12); }
-  .btn-csv:hover { border-color: #34d399; background: rgba(16,185,129,.22); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-  .ticket { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 11px; padding: 12px 14px; margin-bottom: 10px; font-size: .81rem; }
-  .ticket.CRITICAL_999 { border-left-color: var(--red); background: rgba(127,29,29,.26); }
-  .ticket.HIGH { border-left-color: var(--amber); }
-  .dispatch-box { margin-top: 7px; padding: 8px 10px; background: rgba(15,23,42,.72); border: 1px solid #283652; border-radius: 8px; font-size: .76rem; color: #cbd5e1; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .7rem; color: #94a3b8; margin-top: 5px; word-break: break-all; }
-  .sms-card { margin-top: 11px; background: linear-gradient(155deg, #071326 0%, #0b1b2b 100%); border: 1px solid #1e4b5f; border-left: 4px solid var(--green); border-radius: 11px; padding: 11px 12px; }
-  .sms-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
-  .sms-bubble { background: rgba(15,23,42,.86); border: 1px solid #263954; border-radius: 8px; padding: 8px 10px; font-size: .76rem; line-height: 1.48; color: #e2e8f0; margin-top: 6px; }
-  .sms-bubble.en { border-left: 3px solid var(--cyan); color: #cbd5e1; }
-  .sms-bubble.zh { border-left: 3px solid var(--green); }
-  .sms-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: .7rem; color: #93c5fd; font-family: ui-monospace, monospace; margin-bottom: 4px; }
-  .watchdog-panel { background: #071022; border: 1px solid #293d61; border-radius: 11px; padding: 12px; margin-bottom: 12px; }
-  .watchdog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-  .proj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
-  @media (max-width: 640px) { .proj-grid { grid-template-columns: 1fr; } }
-  .proj-box { background: rgba(24,35,56,.8); border: 1px solid #253654; border-radius: 8px; padding: 7px 9px; }
-  .proj-k { font-size: .66rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: .4px; }
-  .proj-v { font-size: .92rem; font-weight: 800; color: #67e8f9; margin-top: 2px; }
-  .proj-s { font-size: .67rem; color: #94a3b8; margin-top: 1px; }
-  .risk-item { background: rgba(15,23,42,.85); border: 1px solid #24344f; border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: .75rem; }
-  .risk-bar-track { height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; margin: 5px 0; }
-  .risk-bar-fill { height: 100%; border-radius: 999px; transition: width .25s ease; }
-  .tier-badge { font-size: .65rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid transparent; }
-  .tier-CRITICAL_WATCH { background: rgba(239,68,68,.22); color: #fecaca; border-color: #ef4444; }
-  .tier-MANDATORY_MBIS { background: rgba(245,158,11,.22); color: #fde68a; border-color: #f59e0b; }
-  .tier-ELEVATED { background: rgba(34,211,238,.18); color: #a5f3fc; border-color: #22d3ee; }
-  .tier-LOW { background: rgba(16,185,129,.18); color: #a7f3d0; border-color: #10b981; }
-  .tag-cs { font-size: .66rem; padding: 2px 6px; border-radius: 5px; background: rgba(167,139,250,.18); border: 1px solid #a78bfa; color: #ddd6fe; font-weight: 700; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  button, input, a { font-family: inherit; }
+  button:focus-visible, input:focus-visible, a:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+  }
+
+  /* 56px Top Navigation Bar */
+  .topbar {
+    height: 56px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+  .topbar-inner {
+    max-width: 1440px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--teal);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .brand-name {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .live-dot-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--subtle);
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #94A3B8;
+  }
+  .live-dot.ok { background: #10B981; }
+  .live-dot.warn { background: #F59E0B; }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .lang-seg {
+    display: inline-flex;
+    background: var(--subtle);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px;
+  }
+  .lang-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .lang-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .btn-dev {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    color: var(--ink-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .btn-dev:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    background: var(--subtle);
+  }
+
+  /* Split Stage Canvas (Above-the-Fold 100% Visual Experience) */
+  .stage {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 18px 24px 20px;
+    display: grid;
+    grid-template-columns: 42% 1fr;
+    gap: 20px;
+    min-height: calc(100vh - 56px);
+    align-items: stretch;
+  }
+
+  /* LEFT 42%: Interactive Hong Kong Phone Call Screen */
+  .phone-stage {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: calc(100vh - 96px);
+    min-height: 600px;
+    max-height: 820px;
+  }
+  .phone-stage.sos-mode {
+    border-color: var(--crimson);
+  }
+
+  .phone-head {
+    padding: 14px 20px 12px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .phone-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .caller-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--teal-soft);
+    border: 1px solid var(--teal-line);
+    color: var(--teal);
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .phone-stage.sos-mode .caller-badge {
+    background: var(--crimson-soft);
+    border-color: var(--crimson-line);
+    color: var(--crimson);
+  }
+  .phone-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+  .phone-timer {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+  .step-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .step-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--line);
+    transition: background 0.2s, transform 0.2s;
+  }
+  .step-dot.done { background: #99F6E4; }
+  .step-dot.active { background: var(--teal); transform: scale(1.25); }
+  .step-dot.sos { background: var(--crimson); transform: scale(1.3); }
+
+  /* Waveform + Primary Call Action */
+  .wave-hero {
+    padding: 12px 20px 14px;
+    background: #FAFDFE;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .phone-stage.sos-mode .wave-hero {
+    background: var(--crimson-soft);
+    border-bottom-color: var(--crimson-line);
+  }
+  #waveCanvas {
+    width: 100%;
+    height: 58px;
+    display: block;
+    border-radius: 12px;
+  }
+  .btn-call-primary {
+    width: 100%;
+    border: none;
+    background: var(--green);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 13px 18px;
+    border-radius: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.15s, transform 0.1s;
+    letter-spacing: -0.01em;
+  }
+  .btn-call-primary:hover { background: var(--green-hover); }
+  .btn-call-primary:active { transform: scale(0.99); }
+  .btn-call-primary.active-call {
+    background: var(--teal);
+    padding: 10px 16px;
+    font-size: 14px;
+  }
+  .btn-call-primary.active-call:hover { background: var(--teal-dark); }
+
+  /* Large Readable Cantonese Speech Bubbles */
+  .chat-stream {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--surface);
+  }
+  .bubble {
+    max-width: 88%;
+    padding: 11px 15px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.52;
+    word-break: break-word;
+    animation: bubbleIn 0.2s ease-out;
+  }
+  @keyframes bubbleIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .bubble.agent {
+    align-self: flex-start;
+    background: var(--subtle);
+    color: var(--ink);
+    border-bottom-left-radius: 6px;
+  }
+  .bubble.caller {
+    align-self: flex-end;
+    background: var(--teal);
+    color: #FFFFFF;
+    border-bottom-right-radius: 6px;
+  }
+  .bubble.sos {
+    align-self: flex-start;
+    background: var(--crimson-soft);
+    border: 1.5px solid var(--crimson);
+    color: #991B1B;
+    font-weight: 600;
+    border-bottom-left-radius: 6px;
+  }
+  .bubble.sys {
+    align-self: center;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 3px 10px;
+  }
+
+  /* 3 Icon-First 1-Tap Scenario Pills */
+  .phone-footer {
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .scenario-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .scenario-pill {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    border-radius: 12px;
+    padding: 9px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: border-color 0.15s, background 0.15s, transform 0.1s;
+  }
+  .scenario-pill:hover {
+    border-color: var(--teal);
+    background: var(--teal-soft);
+  }
+  .scenario-pill:active { transform: scale(0.98); }
+  .scenario-pill.danger {
+    color: var(--crimson);
+    border-color: var(--crimson-line);
+    background: var(--crimson-soft);
+  }
+  .scenario-pill.danger:hover {
+    border-color: var(--crimson);
+    background: #FEE2E2;
+  }
+
+  /* Input + Slide-open DTMF & Barge-In */
+  .input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .text-input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 0 13px;
+    font-size: 14px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .text-input:focus {
+    outline: none;
+    border-color: var(--teal);
+    background: var(--surface);
+  }
+  .btn-send {
+    height: 40px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 12px;
+    background: var(--ink);
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .btn-send:hover { background: #1E293B; }
+
+  .utility-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tool-btn {
+    flex: 1;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .tool-btn:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    background: var(--subtle);
+  }
+  .tool-btn.active {
+    border-color: var(--teal);
+    color: var(--teal-dark);
+    background: var(--teal-soft);
+  }
+  .tool-btn.barge:hover {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: var(--amber-soft);
+  }
+
+  .dtmf-tray {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.22s ease;
+  }
+  .dtmf-tray.open { grid-template-rows: 1fr; }
+  .dtmf-inner { overflow: hidden; }
+  .dtmf-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .dtmf-key {
+    border: 1px solid var(--line);
+    background: var(--subtle);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 9px 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .dtmf-key:hover { background: var(--surface); border-color: var(--teal); }
+  .dtmf-key.sos {
+    background: var(--crimson-soft);
+    border-color: var(--crimson-line);
+    color: var(--crimson);
+  }
+  .dtmf-key.sos:hover { background: #FEE2E2; border-color: var(--crimson); }
+
+  /* RIGHT 58%: Hong Kong 18-District Dispatch Map + Floating 派單卡片 */
+  .map-stage {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    box-shadow: var(--shadow-card);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 96px);
+    min-height: 600px;
+    max-height: 820px;
+  }
+
+  .map-canvas-wrap {
+    flex: 1;
+    position: relative;
+    background: #EFF6FC;
+    min-height: 300px;
+  }
+  #hkMap {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Subtle Map Overlays */
+  .map-hud-top {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    flex-wrap: wrap;
+  }
+  .map-stat-pill {
+    pointer-events: auto;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .map-stat-sep { color: var(--line-strong); }
+  .map-stat-accent { color: var(--teal); font-weight: 700; }
+
+  .ticket-tabs {
+    pointer-events: auto;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    max-width: 56%;
+    justify-content: flex-end;
+  }
+  .ticket-tab {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    color: var(--ink-2);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s;
+  }
+  .ticket-tab:hover { border-color: var(--teal); color: var(--ink); }
+  .ticket-tab.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+  .ticket-tab.sos { border-color: var(--crimson-line); color: var(--crimson); }
+  .ticket-tab.sos.active { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+
+  /* Pulsing Map Pin Animation */
+  @keyframes mapPulse {
+    0% { r: 7; opacity: 0.72; }
+    100% { r: 28; opacity: 0; }
+  }
+  .pin-ripple {
+    animation: mapPulse 1.9s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  }
+  .pin-ripple.delay {
+    animation-delay: 0.95s;
+  }
+  .pin-clickable { cursor: pointer; }
+
+  /* Floating 派單卡片 */
+  .dispatch-dock {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 10;
+  }
+  .dispatch-card {
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow-float);
+  }
+  .dispatch-card.sos {
+    border-color: var(--crimson);
+    background: #FFFFFF;
+  }
+  .dc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .dc-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .dc-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--teal);
+    flex-shrink: 0;
+  }
+  .dc-dot.high { background: var(--amber); }
+  .dc-dot.sos { background: var(--crimson); }
+  .dc-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: -0.015em;
+  }
+  .dc-loc {
+    font-size: 13px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  .dc-sla {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--teal-soft);
+    color: var(--teal-dark);
+    border: 1px solid var(--teal-line);
+    white-space: nowrap;
+  }
+  .dc-sla.high {
+    background: var(--amber-soft);
+    color: var(--amber);
+    border-color: var(--amber-line);
+  }
+  .dc-sla.sos {
+    background: var(--crimson-soft);
+    color: var(--crimson);
+    border-color: var(--crimson-line);
+  }
+
+  .dc-metrics {
+    display: grid;
+    grid-template-columns: 1.4fr 0.8fr 0.9fr;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .dc-metric-k {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .dc-metric-v {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dc-metric-v.teal { color: var(--teal-dark); }
+  .dc-metric-v.crimson { color: var(--crimson); }
+
+  .dc-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .dc-btn {
+    height: 40px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.15s;
+  }
+  .dc-btn.primary {
+    background: var(--teal);
+    color: #FFFFFF;
+    border: 1px solid var(--teal);
+  }
+  .dc-btn.primary:hover { background: var(--teal-dark); }
+  .dc-btn.secondary {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+  }
+  .dc-btn.secondary:hover { background: var(--subtle); }
+
+  /* SMS Preview Popover inside Dispatch Card */
+  .sms-popover {
+    display: none;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .sms-popover.open { display: block; }
+  .sms-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .sms-box {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 9px 11px;
+    font-size: 12px;
+    line-height: 1.48;
+    color: var(--ink-2);
+  }
+  .sms-box strong {
+    display: block;
+    font-size: 11px;
+    color: var(--teal-dark);
+    margin-bottom: 3px;
+  }
+  .sms-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .sms-status {
+    font-size: 12px;
+    color: var(--teal-dark);
+    font-weight: 500;
+  }
+  .btn-sms-send {
+    border: none;
+    background: var(--green);
+    color: #fff;
+    padding: 6px 13px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-sms-send:hover { background: var(--green-hover); }
+
+  /* Slide-out Technical Drawer (🛠️ 技術後台 / Dev) */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.28);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+    z-index: 80;
+  }
+  .drawer-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 460px;
+    max-width: 94vw;
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    box-shadow: -12px 0 40px rgba(15, 23, 42, 0.14);
+    transform: translateX(100%);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    height: 56px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .drawer-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .drawer-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    font-size: 15px;
+  }
+  .drawer-close:hover { background: var(--subtle); color: var(--ink); }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .dev-sec {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+  }
+  .dev-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .dev-sec-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .dev-chip {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+  .dev-chip.ok { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal-dark); }
+  .dev-chip.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+  .dev-chip.danger { background: var(--crimson-soft); border-color: var(--crimson-line); color: var(--crimson); }
+
+  .fsm-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .fsm-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .fsm-pill.active { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .fsm-pill.sos.active { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+
+  .dev-btn {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .dev-btn:hover { border-color: var(--teal); color: var(--teal-dark); }
+  .dev-btn.csv { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .dev-btn.csv:hover { background: var(--teal-dark); color: #fff; }
+
+  .risk-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .risk-stat {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .risk-stat-k { font-size: 11px; color: var(--muted); }
+  .risk-stat-v { font-size: 14px; font-weight: 700; color: var(--ink); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .risk-row {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  .risk-track { height: 5px; background: var(--subtle); border-radius: 99px; overflow: hidden; margin: 5px 0 3px; }
+  .risk-fill { height: 100%; border-radius: 99px; }
+
+  .wire-pre {
+    background: #0F172A;
+    color: #CBD5E1;
+    border-radius: 10px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    max-height: 165px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .mono-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+    word-break: break-all;
+  }
+
+  @media (max-width: 980px) {
+    .stage {
+      grid-template-columns: 1fr;
+      padding: 14px;
+      height: auto;
+    }
+    .phone-stage, .map-stage {
+      height: auto;
+      min-height: 540px;
+      max-height: none;
+    }
+    .map-canvas-wrap { min-height: 430px; }
+    .sms-grid { grid-template-columns: 1fr; }
+    .dc-metrics { grid-template-columns: 1fr 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pin-ripple, .bubble { animation: none; }
+    .drawer, .dtmf-tray { transition: none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap hrow">
-    <div>
-      <h1>📞 CivicVoice HK v3.0 — Elderly Building-Safety Voice AI &amp; Statutory Dispatch</h1>
-      <div class="sub">Twilio Voice AI Hackathon (Track 1 · US$30,000) · Live <code>&lt;ConversationRelay&gt;</code> WS + Twilio HMAC-SHA1 Guard + Cantonese-EN Code-Switch NLP + Cap. 123 MBIS Watchdog</div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+      </div>
+      <span class="brand-name" id="brandName">安居聲線</span>
+      <span class="live-dot-wrap" id="topConnWrap">
+        <span class="live-dot" id="topConnDot"></span>
+        <span id="topConnText">連線中</span>
+      </span>
     </div>
-    <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
-      <span id="wsBadge" class="pill">🔌 Connecting /ws...</span>
-      <span id="sigBadge" class="pill" title="Twilio X-Twilio-Signature HMAC-SHA1 verification status on /twiml">🛡️ Twilio HMAC-SHA1: Checking...</span>
-      <span class="pill">TwiML: POST /twiml</span>
-      <span class="pill">Cap. 123 / 344 / 572 / 618</span>
+
+    <div class="top-actions">
+      <div class="lang-seg" role="group" aria-label="Language toggle">
+        <button class="lang-btn active" id="langZh" type="button" onclick="setUiLang('zh')">繁</button>
+        <button class="lang-btn" id="langEn" type="button" onclick="setUiLang('en')">EN</button>
+      </div>
+      <button class="btn-dev" type="button" id="btnOpenDev" onclick="toggleDevDrawer(true)">🛠️ 技術後台</button>
     </div>
   </div>
 </header>
 
-<main class="wrap">
-  <!-- Enterprise Property-Management ROI KPI Strip -->
-  <section class="kpi-strip" aria-label="Enterprise ROI KPIs">
-    <div class="kpi">
-      <div class="kpi-label"><span>🤖 Autonomous Resolution</span><span>FSM v3.0</span></div>
-      <div class="kpi-val" id="kpiAutoRate">100%</div>
-      <div class="kpi-sub" id="kpiAutoSub">Multi-turn slot-fill + contractor dispatch</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label"><span>⚡ Avg Triage Latency</span><span>SLA &lt;50ms</span></div>
-      <div class="kpi-val" id="kpiLatency" style="color:#34d399">1.4 ms</div>
-      <div class="kpi-sub">Zero-LLM delay on 999 life-safety gate</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label"><span>💰 Property-Mgmt Savings</span><span>ROI</span></div>
-      <div class="kpi-val" id="kpiSavings" style="color:#67e8f9">HK$ 6,585</div>
-      <div class="kpi-sub" id="kpiSavingsSub">Call-center time + avoided liability</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label">
-        <span>🔐 SHA-256 Audit Ledger</span>
-        <span style="display:flex;gap:4px">
-          <button class="btn-ghost" style="padding:2px 7px;font-size:.68rem" onclick="verifyChainNow()">Verify</button>
-          <a class="btn-ghost btn-csv" style="padding:2px 7px;font-size:.68rem" href="/api/ledger/export.csv" download="civicvoice-hk-audit-ledger.csv" title="Download OWASP Formula-Injection-Safe RFC-4180 CSV Audit Ledger">⬇ CSV</a>
-        </span>
+<main class="stage">
+  <!-- LEFT 42%: Interactive Hong Kong Phone Call Screen -->
+  <section class="phone-stage" id="phoneStage" aria-label="Interactive Phone Simulator">
+    <div class="phone-head">
+      <div class="phone-title-row">
+        <div class="caller-badge" aria-hidden="true">📞</div>
+        <div>
+          <div class="phone-title" id="phoneTitle">安居長者熱線</div>
+          <div class="phone-timer" id="phoneTimer">隨時接聽 · 粵 / EN</div>
+        </div>
       </div>
-      <div class="kpi-val" id="kpiLedger" style="color:#34d399">VERIFIED ✓</div>
-      <div class="kpi-sub" id="kpiLedgerSub">Block #1 · Tamper-evident hash chain</div>
+      <div class="step-dots" id="stepDots" title="通話進度">
+        <span class="step-dot active" data-step="0"></span>
+        <span class="step-dot" data-step="1"></span>
+        <span class="step-dot" data-step="2"></span>
+        <span class="step-dot" data-step="3"></span>
+      </div>
+    </div>
+
+    <div class="wave-hero">
+      <canvas id="waveCanvas" width="460" height="76" aria-hidden="true"></canvas>
+      <button class="btn-call-primary" id="btnMainCall" type="button" onclick="startElderlyCall()">
+        📞 模擬長者致電
+      </button>
+    </div>
+
+    <div class="chat-stream" id="chat" role="log" aria-live="polite">
+      <div class="bubble agent" id="initialGreeting">你好！直接講廣東話或英文話我知屋企有咩問題，唔使填表。</div>
+    </div>
+
+    <div class="phone-footer">
+      <div class="scenario-row">
+        <button class="scenario-pill" type="button" id="scSpall" onclick="triggerScenario('spall')">🧱 石屎剝落</button>
+        <button class="scenario-pill" type="button" id="scLeak" onclick="triggerScenario('leak')">💧 天花滲水</button>
+        <button class="scenario-pill danger" type="button" id="scGas" onclick="triggerScenario('gas')">🚨 煤氣漏氣 999</button>
+      </div>
+
+      <div class="input-row">
+        <input id="inp" class="text-input" type="text" placeholder="輸入廣東話或英文...">
+        <button class="btn-send" id="btnSend" type="button" onclick="sendTurn()">發送</button>
+      </div>
+
+      <div class="utility-row">
+        <button class="tool-btn" id="btnDtmfToggle" type="button" onclick="toggleDtmfPad()">⌨️ 撥號盤</button>
+        <button class="tool-btn barge" id="btnBargeIn" type="button" onclick="simulateBargeIn()">⚡ 插話打斷</button>
+        <button class="tool-btn" id="btnMic" type="button" onclick="toggleMic(this)">🎤 講話</button>
+      </div>
+
+      <div class="dtmf-tray" id="dtmfTray">
+        <div class="dtmf-inner">
+          <div class="dtmf-pad">
+            <button class="dtmf-key" type="button" onclick="pressDtmf('1')">1 · 粵語</button>
+            <button class="dtmf-key" type="button" onclick="pressDtmf('2')">2 · EN</button>
+            <button class="dtmf-key sos" type="button" onclick="pressDtmf('9')">9 · 🚨 999</button>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
-  <div class="grid">
-    <!-- Left: Live Real-WebSocket Multi-Turn Phone Simulator + Bilingual SMS Receipt -->
-    <section class="card">
-      <h2>
-        <span>📱 Live Phone Simulator (Twilio ConversationRelay WS)</span>
-        <span style="display:flex;gap:6px">
-          <button class="btn-ghost" onclick="resetCallSession()">🔄 New Call</button>
-          <button class="btn-ghost" onclick="toggleMic(this)">🎤 Speak 粵/EN</button>
-        </span>
-      </h2>
-
-      <!-- Multi-Turn FSM State Indicator -->
-      <div class="fsm-bar">
-        <div class="fsm-steps" id="fsmSteps">
-          <span class="fsm-step active" data-state="GREETING">1. GREETING</span>
-          <span style="color:#475569;font-size:.72rem">→</span>
-          <span class="fsm-step" data-state="DEFECT_INTAKE">2. DEFECT_INTAKE</span>
-          <span style="color:#475569;font-size:.72rem">→</span>
-          <span class="fsm-step" data-state="LOCATION_CLARIFY">3. LOCATION_CLARIFY</span>
-          <span style="color:#475569;font-size:.72rem">→</span>
-          <span class="fsm-step" data-state="DISPATCH_CONFIRMED">4. DISPATCH_CONFIRMED</span>
-          <span style="color:#475569;font-size:.72rem">|</span>
-          <span class="fsm-step sos" data-state="EMERGENCY_999">🚨 EMERGENCY_999</span>
+  <!-- RIGHT 58%: Hong Kong 18-District Dispatch Map + Floating 派單卡片 -->
+  <section class="map-stage" aria-label="Hong Kong 18-District Dispatch Map">
+    <div class="map-canvas-wrap">
+      <div class="map-hud-top">
+        <div class="map-stat-pill" id="mapStatPill">
+          <span id="statTickets">1 宗派單</span>
+          <span class="map-stat-sep">·</span>
+          <span class="map-stat-accent" id="statSaved">省 HK$6,585</span>
+          <span class="map-stat-sep">·</span>
+          <span id="statLatency">1.4ms</span>
         </div>
-        <div class="fsm-meta">
-          <span id="metaCallSid">CallSID: --</span>
-          <span id="metaTurn">Turns: 0 · Lang: zh-HK (Switches: 0)</span>
-          <span id="metaBarge">Barge-Ins: 0</span>
-        </div>
+        <div class="ticket-tabs" id="ticketTabs"></div>
       </div>
 
-      <div class="phone-screen" id="chat">
-        <div class="msg agent">你好，歡迎致電安居聲線 CivicVoice HK v3.0 免費長者樓宇安全熱線！唔使填表，直接講廣東話、英文或中英夾雜（例如「深水埗六樓B室石屎爆開」），如漏講地址我會一步步溫柔問返您。</div>
-      </div>
+      <svg id="hkMap" viewBox="0 0 760 520" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Hong Kong 18-District Map">
+        <defs>
+          <pattern id="seaGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#DCEAF7" stroke-width="0.7"/>
+          </pattern>
+        </defs>
+        <rect width="760" height="520" fill="#EFF6FC"/>
+        <rect width="760" height="520" fill="url(#seaGrid)" opacity="0.65"/>
 
-      <div class="row">
-        <input id="inp" type="text" placeholder="Speak or type multi-turn Cantonese / English / code-switched utterance...">
-        <button class="btn" onclick="sendTurn()">Send Turn</button>
-        <button class="btn-amber" onclick="simulateBargeIn()" title="Send Twilio ConversationRelay {type:'interrupt'} barge-in frame">⚡ Simulate Barge-In Interrupt</button>
-      </div>
+        <!-- New Territories & Kowloon Peninsula -->
+        <path d="M 78,66 L 205,40 L 365,38 L 525,52 L 668,94 L 682,195 L 615,248 L 538,255 L 478,242 L 420,256 L 348,254 L 274,238 L 210,214 L 116,204 L 62,155 Z"
+              fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6" stroke-linejoin="round"/>
 
-      <div style="margin-top:9px;font-size:.73rem;color:#94a3b8;font-weight:700">🎯 Multi-Turn Elderly Slot-Filling, Code-Switch NLP &amp; Statutory Scenarios:</div>
-      <div class="chips">
-        <button class="btn-ghost" style="border-color:#38bdf8" onclick="preset('姑娘你好，我屋企廚房天花石屎剝落見埋生鏽鋼筋，但係我好緊張唔記得講地址！')">👵 Turn 1 (No Address): 石屎剝落漏講地址</button>
-        <button class="btn-ghost" style="border-color:#a78bfa" onclick="preset('Hello, grandson speaking in English now — our flat is Sham Shui Po, 6/F Flat B.')">📍 Turn 2 (Switch EN + Fill Slot): Sham Shui Po 6/F Flat B</button>
-        <button class="btn-ghost" style="border-color:#c084fc" onclick="preset('深水埗 6/F B 室 ceiling water seepage 見到 rusty rebar')">🗣️ Code-Switch 粵+EN: 6/F B 室 Seepage + Rebar</button>
-        <button class="btn-ghost" style="border-color:#34d399" onclick="preset('觀塘六樓B室天花石屎爆開，好驚跌落嚟！')">🧱 Spoken Floor: 觀塘六樓B室石屎爆開</button>
-        <button class="btn-ghost" onclick="preset('旺角十二樓三號水喉爆裂，成屋滲水呀！')">💧 Spoken Floor: 旺角十二樓三號水喉爆裂</button>
-        <button class="btn-ghost" onclick="preset('紅磡後樓梯防煙門壞咗仲堆滿雜物，長者走火好危險！')">🚪 紅磡防煙門阻塞 (Cap. 572)</button>
-        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！紅磡十二樓三號𨋢困人，阿婆唔舒服！')">🚨 999 Slang Gate: 𨋢困人!</button>
-        <button class="btn-ghost btn-red" style="border-color:#ef4444" onclick="preset('救命呀！深水埗廚房聞到好大陣煤氣漏氣味，頭好暈！')">🚨 999 Gate: Gas Leak!</button>
-      </div>
+        <!-- Lantau Island -->
+        <path d="M 42,278 L 154,244 L 214,274 L 182,334 L 78,342 Z"
+              fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" stroke-linejoin="round"/>
 
-      <div style="margin-top:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#050811;border:1px solid var(--line);border-radius:10px;padding:9px 12px">
-        <div style="font-size:.76rem;color:#cbd5e1"><strong>☎️ DTMF Keypad (Twilio <code>dtmf</code> Wire Frame · 9 = 999 SOS):</strong></div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="btn-ghost" onclick="pressDtmf('1')">1 粵語</button>
-          <button class="btn-ghost" onclick="pressDtmf('2')">2 EN</button>
-          <button class="btn-ghost btn-red" onclick="pressDtmf('9')">9 🚨 999 SOS</button>
-        </div>
-      </div>
+        <!-- Hong Kong Island -->
+        <path d="M 244,302 L 344,288 L 468,292 L 548,322 L 532,374 L 444,386 L 336,380 L 258,354 Z"
+              fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6" stroke-linejoin="round"/>
 
-      <!-- Bilingual Resident & Property-Manager SMS Dispatch Receipt Card (v3.0) -->
-      <section class="sms-card" id="smsReceiptCard" aria-label="Bilingual Resident SMS Dispatch Receipt">
-        <div class="sms-head">
-          <div style="font-size:.79rem;font-weight:800;color:#6ee7b7">📩 Bilingual Resident &amp; PM SMS Dispatch Receipt</div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <span id="smsModeBadge" class="pill" style="font-size:.66rem;padding:2px 8px">Standby</span>
-            <button id="smsDispatchBtn" class="btn-ghost" style="padding:3px 9px;font-size:.71rem;border-color:#10b981;color:#6ee7b7" onclick="triggerSelectedSms()">📤 Send / Preview SMS</button>
-          </div>
-        </div>
-        <div id="smsReceiptBody" style="font-size:.75rem;color:#94a3b8">Confirm a dispatch or select a ticket to inspect the Bilingual (Traditional Chinese + English) SMS/WhatsApp receipt with SHA-256 ledger proof.</div>
-        <div id="smsDeliveryStatus" style="margin-top:6px;font-size:.71rem;color:#67e8f9;font-family:ui-monospace,monospace"></div>
-      </section>
+        <!-- Harbour Label -->
+        <text id="harbourLabel" x="392" y="278" text-anchor="middle" font-size="11" font-weight="600" fill="#7FA6C9" letter-spacing="5">維多利亞港</text>
 
-      <div style="margin-top:10px;background:#04070f;border:1px solid var(--line);border-radius:10px;padding:9px 12px">
-        <div style="font-size:.71rem;font-weight:800;color:#67e8f9;margin-bottom:4px;display:flex;justify-content:space-between">
-          <span>🔌 LIVE TWILIO &lt;ConversationRelay&gt; RFC 6455 WIRE INSPECTOR</span>
-          <span id="transportLabel" style="color:#34d399">WebSocket /ws</span>
-        </div>
-        <pre id="wireLog" style="font-family:ui-monospace,monospace;font-size:.69rem;color:#94a3b8;max-height:115px;overflow:auto;white-space:pre-wrap"></pre>
-      </div>
-    </section>
+        <!-- Clean 18-District Reference Labels -->
+        <g id="districtLabels" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle"></g>
 
-    <!-- Right: Live HK District Map, Estate Risk MBIS Watchdog & Contractor Dispatch Ledger -->
-    <section class="card">
-      <h2>
-        <span>🗺️ Hong Kong 18-District Safety Map &amp; Contractor Dispatch Ledger</span>
-        <span style="display:flex;gap:6px;flex-wrap:wrap">
-          <a class="btn-ghost btn-csv" href="/api/ledger/export.csv" download="civicvoice-hk-audit-ledger.csv" title="Download RFC-4180 OWASP Formula-Injection-Safe Audit Ledger CSV">⬇ Export Audit Ledger CSV</a>
-          <button class="btn-ghost" onclick="loadTickets()">↻ Refresh</button>
-        </span>
-      </h2>
-      <svg id="hkMap" viewBox="0 0 540 185" style="width:100%;border-radius:10px;border:1px solid var(--line);background:#071224;margin-bottom:12px">
-        <path d="M25,35 L180,22 L330,28 L490,48 L475,92 L355,98 L255,108 L155,102 L45,88 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
-        <path d="M130,132 L265,124 L425,134 L455,168 L280,174 L145,164 Z" fill="#132540" stroke="#2a4365" stroke-width="1.5"/>
-        <text x="270" y="118" text-anchor="middle" font-size="9" fill="#38bdf8" letter-spacing="3">VICTORIA HARBOUR</text>
-        <text x="72" y="48" font-size="8" fill="#64748b">Tsuen Wan 荃灣</text>
-        <text x="152" y="54" font-size="8.5" fill="#94a3b8">Sham Shui Po 深水埗</text>
-        <text x="225" y="72" font-size="8.5" fill="#94a3b8">Mong Kok 旺角</text>
-        <text x="305" y="84" font-size="8.5" fill="#94a3b8">Hung Hom 紅磡</text>
-        <text x="405" y="76" font-size="8.5" fill="#94a3b8">Kwun Tong 觀塘</text>
-        <text x="165" y="152" font-size="8" fill="#64748b">Central 中環</text>
-        <text x="246" y="150" font-size="8.5" fill="#94a3b8">Wan Chai 灣仔</text>
-        <text x="348" y="152" font-size="8" fill="#64748b">North Point 北角</text>
+        <!-- Dynamic Live Incident Pins -->
         <g id="mapPins"></g>
       </svg>
+    </div>
 
-      <!-- Estate Risk & Cap. 123 MBIS Watchdog Panel (v3.0) -->
-      <section class="watchdog-panel" id="estateRiskPanel" aria-label="Estate Risk and Cap. 123 MBIS Watchdog">
-        <div class="watchdog-head">
+    <!-- Single Crisp Floating 派單卡片 -->
+    <div class="dispatch-dock">
+      <div class="dispatch-card" id="dispatchCard">
+        <div class="dc-head">
+          <div class="dc-title-wrap">
+            <span class="dc-dot high" id="dcDot"></span>
+            <div>
+              <div class="dc-title" id="dcTitle">混凝土剝落</div>
+              <div class="dc-loc" id="dcLoc">深水埗 · 6樓B室</div>
+            </div>
+          </div>
+          <span class="dc-sla high" id="dcSla">24h 緊急</span>
+        </div>
+
+        <div class="dc-metrics">
           <div>
-            <div style="font-size:.82rem;font-weight:800;color:#fbbf24">🏢 Estate Risk &amp; Cap. 123 MBIS Watchdog</div>
-            <div style="font-size:.69rem;color:#94a3b8">Live district defect clustering + 50-estate annual property-mgmt ROI projection</div>
+            <div class="dc-metric-k" id="lblContractor">派駐承辦商</div>
+            <div class="dc-metric-v" id="dcContractor">--</div>
           </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <span id="riskScoreBadge" class="pill fallback" style="font-size:.69rem;padding:2px 8px">Portfolio Risk: --/100</span>
-            <span id="mbisCountBadge" class="pill danger" style="font-size:.69rem;padding:2px 8px">MBIS Hotspots: 0</span>
-            <button class="btn-ghost" style="padding:3px 8px;font-size:.7rem" onclick="refreshEstateRisk()">↻ Scan</button>
+          <div>
+            <div class="dc-metric-k" id="lblEta">預計到達</div>
+            <div class="dc-metric-v teal" id="dcEta">--</div>
           </div>
-        </div>
-        <div class="proj-grid">
-          <div class="proj-box">
-            <div class="proj-k">50-Estate Annual Calls</div>
-            <div class="proj-v" id="projCalls">--</div>
-            <div class="proj-s">18 elderly calls/estate/mo</div>
-          </div>
-          <div class="proj-box">
-            <div class="proj-k">Annual Cost Avoidance</div>
-            <div class="proj-v" id="projSavings" style="color:#34d399">--</div>
-            <div class="proj-s" id="projSavingsBreak">Hotline + avoided liability</div>
-          </div>
-          <div class="proj-box">
-            <div class="proj-k">Agent Hours Saved / Yr</div>
-            <div class="proj-v" id="projHours" style="color:#c4b5fd">--</div>
-            <div class="proj-s">Zero-form Cantonese/EN triage</div>
+          <div>
+            <div class="dc-metric-k" id="lblSaved">節省成本</div>
+            <div class="dc-metric-v teal" id="dcSaved">--</div>
           </div>
         </div>
-        <div id="estateRiskList"></div>
-      </section>
 
-      <div id="tickets"></div>
-    </section>
-  </div>
+        <div class="dc-actions">
+          <a class="dc-btn primary" id="dcNoticeBtn" href="#" target="_blank" rel="noopener">📄 法定通知書</a>
+          <button class="dc-btn secondary" id="dcSmsBtn" type="button" onclick="toggleSmsPopover()">💬 居民 SMS</button>
+        </div>
+
+        <!-- Inline Clean Bilingual SMS Receipt Sheet -->
+        <div class="sms-popover" id="smsPopover">
+          <div class="sms-grid" id="smsReceiptBody"></div>
+          <div class="sms-foot">
+            <span class="sms-status" id="smsDeliveryStatus"></span>
+            <button class="btn-sms-send" id="btnSendSmsNow" type="button" onclick="triggerSelectedSms()">發送 SMS</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
+<!-- SLIDE-OUT DEV DRAWER (🛠️ 技術後台 / Dev) -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="toggleDevDrawer(false)"></div>
+<aside class="drawer" id="devDrawer" aria-label="Technical Backend Drawer">
+  <div class="drawer-head">
+    <span class="drawer-title" id="devTitle">🛠️ 技術後台 · Twilio &amp; 合規監控</span>
+    <button class="drawer-close" type="button" onclick="toggleDevDrawer(false)" aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <!-- Twilio HMAC-SHA1 + WebSocket + FSM -->
+    <div class="dev-sec">
+      <div class="dev-sec-head">
+        <span class="dev-sec-title" id="devSecAuth">Twilio 安全與連線</span>
+        <button class="dev-btn" type="button" onclick="resetCallSession()">🔄 新通話</button>
+      </div>
+      <div class="chip-row">
+        <span class="dev-chip" id="wsBadge">🔌 Connecting /ws</span>
+        <span class="dev-chip" id="sigBadge">🛡️ HMAC-SHA1</span>
+      </div>
+      <div class="fsm-row" id="fsmSteps">
+        <span class="fsm-pill active" data-state="GREETING">GREETING</span>
+        <span class="fsm-pill" data-state="DEFECT_INTAKE">INTAKE</span>
+        <span class="fsm-pill" data-state="LOCATION_CLARIFY">LOCATION</span>
+        <span class="fsm-pill" data-state="DISPATCH_CONFIRMED">DISPATCH</span>
+        <span class="fsm-pill sos" data-state="EMERGENCY_999">999 SOS</span>
+      </div>
+      <div class="mono-meta" id="metaFsm">CallSID: -- · Turns: 0 · Barge-Ins: 0</div>
+    </div>
+
+    <!-- Advanced Judge Multi-Turn & Code-Switch Presets -->
+    <div class="dev-sec">
+      <div class="dev-sec-head">
+        <span class="dev-sec-title" id="devSecDemo">進階多輪 / 粵英夾雜測試</span>
+      </div>
+      <div class="chip-row">
+        <button class="dev-btn" type="button" onclick="runDevPreset('姑娘你好，我屋企廚房天花石屎剝落見埋生鏽鋼筋，好驚唔記得講地址！')">Turn 1 漏講地址</button>
+        <button class="dev-btn" type="button" onclick="runDevPreset('Hello, grandson speaking — our flat is Sham Shui Po, 6/F Flat B.')">Turn 2 EN 補址</button>
+        <button class="dev-btn" type="button" onclick="runDevPreset('深水埗 6/F B 室 ceiling water seepage 見到 rusty rebar')">粵英 Code-Switch</button>
+        <button class="dev-btn" type="button" onclick="runDevPreset('紅磡後樓梯防煙門壞咗仲堆滿雜物！')">Cap. 572 防煙門</button>
+        <button class="dev-btn" type="button" onclick="runDevPreset('救命呀！紅磡十二樓三號𨋢困人，阿婆唔舒服！')">🚨 𨋢困人 999</button>
+      </div>
+    </div>
+
+    <!-- 50-Estate Cap. 123 Watchdog -->
+    <div class="dev-sec">
+      <div class="dev-sec-head">
+        <span class="dev-sec-title" id="devSecWatchdog">50 屋苑 Cap. 123 風險監控</span>
+        <button class="dev-btn" type="button" onclick="refreshEstateRisk()">↻ 掃描</button>
+      </div>
+      <div class="chip-row" style="margin-bottom:10px">
+        <span class="dev-chip warn" id="riskScoreBadge">風險: --/100</span>
+        <span class="dev-chip danger" id="mbisCountBadge">MBIS 熱點: 0</span>
+      </div>
+      <div class="risk-stats">
+        <div class="risk-stat">
+          <div class="risk-stat-k" id="lblProjCalls">年推算來電</div>
+          <div class="risk-stat-v" id="projCalls">--</div>
+        </div>
+        <div class="risk-stat">
+          <div class="risk-stat-k" id="lblProjSav">年避損成本</div>
+          <div class="risk-stat-v" id="projSavings" style="color:var(--teal-dark)">--</div>
+        </div>
+        <div class="risk-stat">
+          <div class="risk-stat-k" id="lblProjHrs">年省工時</div>
+          <div class="risk-stat-v" id="projHours">--</div>
+        </div>
+      </div>
+      <div id="estateRiskList"></div>
+    </div>
+
+    <!-- SHA-256 Audit Ledger + 1-Click CSV Export -->
+    <div class="dev-sec">
+      <div class="dev-sec-head">
+        <span class="dev-sec-title" id="devSecLedger">SHA-256 防篡改帳本</span>
+        <div style="display:flex;gap:6px">
+          <button class="dev-btn" type="button" onclick="verifyChainNow()" id="btnVerifyChain">驗證</button>
+          <a class="dev-btn csv" href="/api/ledger/export.csv" download="civicvoice-hk-audit-ledger.csv" id="btnExportCsv">⬇ 匯出 CSV</a>
+        </div>
+      </div>
+      <div class="chip-row">
+        <span class="dev-chip ok" id="kpiLedger">VERIFIED ✓</span>
+      </div>
+      <div class="mono-meta" id="kpiLedgerSub">Block #1 · SHA-256</div>
+    </div>
+
+    <!-- Live WebSocket <ConversationRelay> Wire Log -->
+    <div class="dev-sec">
+      <div class="dev-sec-head">
+        <span class="dev-sec-title" id="devSecWire">WebSocket &lt;ConversationRelay&gt; 實時幀</span>
+        <span class="dev-chip ok" id="transportLabel">/ws</span>
+      </div>
+      <pre class="wire-pre" id="wireLog"></pre>
+    </div>
+  </div>
+</aside>
+
 <script>
+let uiLang = 'zh';
 let ws = null;
 let wsReady = false;
 let currentCallSid = makeCallSid();
 let lastSpokenReply = '';
-let selectedSmsTicketId = null;
+let selectedTicketId = null;
+let allTickets = [];
 const ticketsById = new Map();
+let lastKpis = null;
+let lastIntegrity = null;
+let lastAnalytics = null;
+let callActive = false;
+let callSeconds = 0;
+let callTimerId = null;
+let waveEnergy = 0.16;
+let waveTarget = 0.16;
+let wavePhase = 0;
+let dtmfOpen = false;
+let smsOpen = false;
+
 let localSession = {
+  callSid: currentCallSid,
   state: 'GREETING',
   turnCount: 0,
   lang: 'zh-HK',
   languageSwitches: 0,
   interruptCount: 0,
 };
+
+const I18N = {
+  zh: {
+    brand: '安居聲線',
+    connOk: '即時連線',
+    connFallback: '備援模式',
+    devBtn: '🛠️ 技術後台',
+    phoneTitle: '安居長者熱線',
+    phoneIdle: '隨時接聽 · 粵 / EN',
+    phoneLive: '通話中',
+    callBtnIdle: '📞 模擬長者致電',
+    callBtnActive: '📞 重新模擬致電',
+    greeting: '你好！直接講廣東話或英文話我知屋企有咩問題，唔使填表。',
+    scSpall: '🧱 石屎剝落',
+    scLeak: '💧 天花滲水',
+    scGas: '🚨 煤氣漏氣 999',
+    inputPh: '輸入廣東話或英文...',
+    send: '發送',
+    dtmf: '⌨️ 撥號盤',
+    barge: '⚡ 插話打斷',
+    mic: '🎤 講話',
+    micListening: '🔴 聆聽中',
+    harbour: '維多利亞港',
+    lblContractor: '派駐承辦商',
+    lblEta: '預計到達',
+    lblSaved: '節省成本',
+    noticeBtn: '📄 法定通知書',
+    smsBtn: '💬 居民 SMS',
+    sendSms: '發送 SMS',
+    devTitle: '🛠️ 技術後台 · Twilio & 合規監控',
+    devSecAuth: 'Twilio 安全與連線',
+    devSecDemo: '進階多輪 / 粵英夾雜測試',
+    devSecWatchdog: '50 屋苑 Cap. 123 風險監控',
+    devSecLedger: 'SHA-256 防篡改帳本',
+    devSecWire: 'WebSocket <ConversationRelay> 實時幀',
+    lblProjCalls: '年推算來電',
+    lblProjSav: '年避損成本',
+    lblProjHrs: '年省工時',
+    btnVerify: '驗證',
+    btnCsv: '⬇ 匯出 CSV',
+    etaMin: (m) => `${m} 分鐘`,
+    etaSos: '即時 999',
+    slaSos: '999 緊急',
+    slaHours: (h) => `${h}h 內處理`,
+    cases: (n) => `${n} 宗派單`,
+    savedShort: (v) => `省 HK$${v}`,
+    smsResTitle: '住戶粵語短訊',
+    smsPmTitle: '物管英文通知',
+    smsSent: (id) => `已發送 ${id}`,
+    bargeNotice: '⚡ 已打斷語音，請直接講話',
+  },
+  en: {
+    brand: 'CivicVoice HK',
+    connOk: 'Live WS',
+    connFallback: 'HTTP Fallback',
+    devBtn: '🛠️ Dev',
+    phoneTitle: 'Elderly Safety Hotline',
+    phoneIdle: 'Ready · Yue / EN',
+    phoneLive: 'On Call',
+    callBtnIdle: '📞 Simulate Elderly Call',
+    callBtnActive: '📞 Start New Call',
+    greeting: 'Hello! Speak Cantonese or English to report any building hazard—no forms needed.',
+    scSpall: '🧱 Spalling',
+    scLeak: '💧 Water Leak',
+    scGas: '🚨 Gas Leak 999',
+    inputPh: 'Speak or type Cantonese / EN...',
+    send: 'Send',
+    dtmf: '⌨️ Keypad',
+    barge: '⚡ Barge-In',
+    mic: '🎤 Voice',
+    micListening: '🔴 Listening',
+    harbour: 'VICTORIA HARBOUR',
+    lblContractor: 'Contractor',
+    lblEta: 'ETA',
+    lblSaved: 'ROI Saved',
+    noticeBtn: '📄 Statutory Notice',
+    smsBtn: '💬 Resident SMS',
+    sendSms: 'Send SMS',
+    devTitle: '🛠️ Dev · Twilio & Compliance',
+    devSecAuth: 'Twilio Security & Stream',
+    devSecDemo: 'Multi-Turn & Code-Switch Tests',
+    devSecWatchdog: '50-Estate Cap. 123 Watchdog',
+    devSecLedger: 'SHA-256 Audit Ledger',
+    devSecWire: 'WebSocket <ConversationRelay> Wire',
+    lblProjCalls: 'Annual Calls',
+    lblProjSav: 'Annual Savings',
+    lblProjHrs: 'Hours Saved',
+    btnVerify: 'Verify',
+    btnCsv: '⬇ Export CSV',
+    etaMin: (m) => `${m} min`,
+    etaSos: '999 Now',
+    slaSos: '999 SOS',
+    slaHours: (h) => `SLA ${h}h`,
+    cases: (n) => `${n} Dispatched`,
+    savedShort: (v) => `Saved HK$${v}`,
+    smsResTitle: 'Resident SMS (ZH)',
+    smsPmTitle: 'Manager SMS (EN)',
+    smsSent: (id) => `Dispatched ${id}`,
+    bargeNotice: '⚡ Barge-in detected — listening',
+  },
+};
+
+const DISTRICTS_18 = [
+  { key: 'Yuen Long', zh: '元朗', en: 'Yuen Long', x: 184, y: 92 },
+  { key: 'Tuen Mun', zh: '屯門', en: 'Tuen Mun', x: 122, y: 146 },
+  { key: 'Tai Po', zh: '大埔', en: 'Tai Po', x: 432, y: 84 },
+  { key: 'Sha Tin', zh: '沙田', en: 'Sha Tin', x: 422, y: 144 },
+  { key: 'Tsuen Wan', zh: '荃灣', en: 'Tsuen Wan', x: 244, y: 158 },
+  { key: 'Kwai Tsing', zh: '葵青', en: 'Kwai Tsing', x: 266, y: 192 },
+  { key: 'Sham Shui Po', zh: '深水埗', en: 'Sham Shui Po', x: 326, y: 204 },
+  { key: 'Wong Tai Sin', zh: '黃大仙', en: 'Wong Tai Sin', x: 444, y: 192 },
+  { key: 'Mong Kok', zh: '旺角', en: 'Mong Kok', x: 356, y: 234 },
+  { key: 'Kowloon City', zh: '九龍城', en: 'Kowloon City', x: 436, y: 222 },
+  { key: 'Hung Hom', zh: '紅磡', en: 'Hung Hom', x: 416, y: 248 },
+  { key: 'Kwun Tong', zh: '觀塘', en: 'Kwun Tong', x: 520, y: 232 },
+  { key: 'Sai Kung', zh: '將軍澳', en: 'Tseung Kwan O', x: 604, y: 214 },
+  { key: 'Islands', zh: '東涌', en: 'Tung Chung', x: 118, y: 298 },
+  { key: 'Central', zh: '中環', en: 'Central', x: 312, y: 318 },
+  { key: 'Wan Chai', zh: '灣仔', en: 'Wan Chai', x: 386, y: 320 },
+  { key: 'North Point', zh: '北角', en: 'North Point', x: 468, y: 324 },
+  { key: 'Southern', zh: '香港仔', en: 'Aberdeen', x: 356, y: 362 },
+];
+
+const COORDS = {
+  '深水埗': [326, 204], 'Sham Shui Po': [326, 204],
+  '旺角': [356, 234], 'Mong Kok': [356, 234],
+  '紅磡': [416, 248], 'Hung Hom': [416, 248], '土瓜灣': [436, 226],
+  '觀塘': [520, 232], 'Kwun Tong': [520, 232],
+  '荃灣': [244, 158], 'Tsuen Wan': [244, 158],
+  '灣仔': [386, 320], 'Wan Chai': [386, 320],
+  '中環': [312, 318], 'Central': [312, 318],
+  '北角': [468, 324], 'North Point': [468, 324],
+  '沙田': [422, 144], 'Sha Tin': [422, 144],
+  '元朗': [184, 92], 'Yuen Long': [184, 92],
+  '屯門': [122, 146], 'Tuen Mun': [122, 146],
+};
+
+function t(key) {
+  return I18N[uiLang][key];
+}
 
 function makeCallSid() {
   return 'CA-LIVE-' + Math.random().toString(16).slice(2, 8).toUpperCase();
@@ -300,129 +1441,325 @@ function escHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function renderDistrictLabels() {
+  const g = document.getElementById('districtLabels');
+  if (!g) return;
+  g.innerHTML = DISTRICTS_18.map((d) =>
+    `<text x="${d.x}" y="${d.y + 16}">${escHtml(uiLang === 'zh' ? d.zh : d.en)}</text>`
+  ).join('');
+  document.getElementById('harbourLabel').textContent = t('harbour');
+}
+
+function setUiLang(lang) {
+  uiLang = lang === 'en' ? 'en' : 'zh';
+  document.documentElement.lang = uiLang === 'zh' ? 'zh-HK' : 'en';
+  document.getElementById('langZh').classList.toggle('active', uiLang === 'zh');
+  document.getElementById('langEn').classList.toggle('active', uiLang === 'en');
+
+  document.getElementById('brandName').textContent = t('brand');
+  document.getElementById('btnOpenDev').textContent = t('devBtn');
+  document.getElementById('phoneTitle').textContent = t('phoneTitle');
+  document.getElementById('btnMainCall').textContent = callActive ? t('callBtnActive') : t('callBtnIdle');
+  document.getElementById('scSpall').textContent = t('scSpall');
+  document.getElementById('scLeak').textContent = t('scLeak');
+  document.getElementById('scGas').textContent = t('scGas');
+  document.getElementById('inp').placeholder = t('inputPh');
+  document.getElementById('btnSend').textContent = t('send');
+  document.getElementById('btnDtmfToggle').textContent = t('dtmf');
+  document.getElementById('btnBargeIn').textContent = t('barge');
+  document.getElementById('btnMic').textContent = t('mic');
+  document.getElementById('lblContractor').textContent = t('lblContractor');
+  document.getElementById('lblEta').textContent = t('lblEta');
+  document.getElementById('lblSaved').textContent = t('lblSaved');
+  document.getElementById('dcNoticeBtn').textContent = t('noticeBtn');
+  document.getElementById('dcSmsBtn').textContent = t('smsBtn');
+  document.getElementById('btnSendSmsNow').textContent = t('sendSms');
+  document.getElementById('devTitle').textContent = t('devTitle');
+  document.getElementById('devSecAuth').textContent = t('devSecAuth');
+  document.getElementById('devSecDemo').textContent = t('devSecDemo');
+  document.getElementById('devSecWatchdog').textContent = t('devSecWatchdog');
+  document.getElementById('devSecLedger').textContent = t('devSecLedger');
+  document.getElementById('devSecWire').textContent = t('devSecWire');
+  document.getElementById('lblProjCalls').textContent = t('lblProjCalls');
+  document.getElementById('lblProjSav').textContent = t('lblProjSav');
+  document.getElementById('lblProjHrs').textContent = t('lblProjHrs');
+  document.getElementById('btnVerifyChain').textContent = t('btnVerify');
+  document.getElementById('btnExportCsv').textContent = t('btnCsv');
+
+  const initGreet = document.getElementById('initialGreeting');
+  if (initGreet && localSession.turnCount === 0) {
+    initGreet.textContent = t('greeting');
+  }
+
+  setWsBadge(wsReady);
+  updateCallTimerLabel();
+  renderDistrictLabels();
+  if (lastKpis || lastIntegrity) updateKpiStrip(lastKpis, lastIntegrity);
+  if (lastAnalytics) renderEstateRiskPanel(lastAnalytics);
+  renderMapAndCard();
+}
+
+function toggleDevDrawer(force) {
+  const drawer = document.getElementById('devDrawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  const open = typeof force === 'boolean' ? force : !drawer.classList.contains('open');
+  drawer.classList.toggle('open', open);
+  backdrop.classList.toggle('open', open);
+}
+
+function toggleDtmfPad() {
+  dtmfOpen = !dtmfOpen;
+  document.getElementById('dtmfTray').classList.toggle('open', dtmfOpen);
+  document.getElementById('btnDtmfToggle').classList.toggle('active', dtmfOpen);
+}
+
+function toggleSmsPopover() {
+  smsOpen = !smsOpen;
+  document.getElementById('smsPopover').classList.toggle('open', smsOpen);
+}
+
+function formatClock(secs) {
+  const m = String(Math.floor(secs / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function updateCallTimerLabel() {
+  const el = document.getElementById('phoneTimer');
+  if (!el) return;
+  el.textContent = callActive ? `${t('phoneLive')} · ${formatClock(callSeconds)}` : t('phoneIdle');
+}
+
+function ensureCallStarted() {
+  if (callActive) return;
+  callActive = true;
+  callSeconds = 0;
+  document.getElementById('btnMainCall').textContent = t('callBtnActive');
+  document.getElementById('btnMainCall').classList.add('active-call');
+  clearInterval(callTimerId);
+  callTimerId = setInterval(() => {
+    callSeconds += 1;
+    updateCallTimerLabel();
+  }, 1000);
+  updateCallTimerLabel();
+}
+
+function pulseWaveform(peak = 0.92, durationMs = 1700) {
+  waveTarget = peak;
+  clearTimeout(window.__waveCalmTimer);
+  window.__waveCalmTimer = setTimeout(() => {
+    waveTarget = callActive ? 0.28 : 0.14;
+  }, durationMs);
+}
+
+function startWaveformLoop() {
+  const canvas = document.getElementById('waveCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function draw() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    waveEnergy += (waveTarget - waveEnergy) * 0.09;
+    wavePhase += reduced ? 0.01 : (0.045 + waveEnergy * 0.08);
+
+    const isSos = localSession.state === 'EMERGENCY_999';
+    const colors = isSos
+      ? ['rgba(220,38,38,0.88)', 'rgba(220,38,38,0.36)', 'rgba(220,38,38,0.16)']
+      : ['rgba(13,148,136,0.88)', 'rgba(13,148,136,0.35)', 'rgba(13,148,136,0.16)'];
+
+    const mid = h / 2;
+    const waves = [
+      { amp: 24 * waveEnergy, freq: 0.022, speed: 1.0, width: 2.2, color: colors[0] },
+      { amp: 16 * waveEnergy, freq: 0.032, speed: 1.45, width: 1.6, color: colors[1] },
+      { amp: 10 * waveEnergy, freq: 0.016, speed: 0.72, width: 1.2, color: colors[2] },
+    ];
+
+    for (const wv of waves) {
+      ctx.beginPath();
+      ctx.strokeStyle = wv.color;
+      ctx.lineWidth = wv.width;
+      for (let x = 0; x <= w; x += 3) {
+        const env = Math.sin((x / w) * Math.PI);
+        const y = mid + Math.sin(x * wv.freq + wavePhase * wv.speed) * wv.amp * env;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+}
+
+function startElderlyCall() {
+  resetCallSession();
+  ensureCallStarted();
+  pulseWaveform(0.82, 1600);
+  speakTts(t('greeting'), uiLang === 'zh' ? 'zh-HK' : 'en-US');
+}
+
+function triggerScenario(kind) {
+  ensureCallStarted();
+  const scripts = {
+    spall: '深水埗六樓B室天花石屎爆開，見到生鏽鋼筋！',
+    leak: '旺角十二樓三號水喉爆裂，成屋滲水呀！',
+    gas: '救命呀！紅磡廚房聞到好大陣煤氣漏氣味，頭好暈！',
+  };
+  sendTurn(scripts[kind]);
+}
+
+function runDevPreset(utterance) {
+  toggleDevDrawer(false);
+  ensureCallStarted();
+  sendTurn(utterance);
+}
+
 function updateSecurityBadge(mode) {
   const el = document.getElementById('sigBadge');
   if (!el) return;
   if (mode === 'enforced_hmac_sha1') {
-    el.textContent = '🛡️ Twilio HMAC-SHA1: ENFORCED';
-    el.className = 'pill live';
-    el.title = 'TWILIO_AUTH_TOKEN configured: /twiml enforces constant-time X-Twilio-Signature HMAC-SHA1 verification (HTTP 403 on tamper/missing).';
+    el.textContent = '🛡️ HMAC-SHA1: ENFORCED';
+    el.className = 'dev-chip ok';
   } else {
-    el.textContent = '🔓 Twilio HMAC-SHA1: DEMO BYPASS';
-    el.className = 'pill fallback';
-    el.title = 'Local demo mode: set TWILIO_AUTH_TOKEN to enforce X-Twilio-Signature HMAC-SHA1 verification (HTTP 403 on tamper/missing).';
+    el.textContent = '🛡️ HMAC-SHA1: DEMO';
+    el.className = 'dev-chip warn';
   }
 }
 
+function setWsBadge(connected) {
+  wsReady = connected;
+  const dot = document.getElementById('topConnDot');
+  const txt = document.getElementById('topConnText');
+  const b = document.getElementById('wsBadge');
+  const tr = document.getElementById('transportLabel');
+  if (connected) {
+    dot.className = 'live-dot ok';
+    txt.textContent = t('connOk');
+    b.textContent = '🟢 WS /ws (RFC 6455)';
+    b.className = 'dev-chip ok';
+    if (tr) { tr.textContent = 'WebSocket /ws'; tr.className = 'dev-chip ok'; }
+  } else {
+    dot.className = 'live-dot warn';
+    txt.textContent = t('connFallback');
+    b.textContent = '🟡 HTTP Fallback';
+    b.className = 'dev-chip warn';
+    if (tr) { tr.textContent = 'HTTP Fallback'; tr.className = 'dev-chip warn'; }
+  }
+}
+
+function updateFsmUi(snap) {
+  if (!snap) return;
+  localSession = { ...localSession, ...snap };
+  const isSos = localSession.state === 'EMERGENCY_999';
+  document.getElementById('phoneStage').classList.toggle('sos-mode', isSos);
+
+  document.querySelectorAll('#fsmSteps .fsm-pill').forEach((el) => {
+    el.classList.toggle('active', el.getAttribute('data-state') === localSession.state);
+  });
+
+  const order = ['GREETING', 'DEFECT_INTAKE', 'LOCATION_CLARIFY', 'DISPATCH_CONFIRMED'];
+  const idx = order.indexOf(localSession.state);
+  document.querySelectorAll('#stepDots .step-dot').forEach((dot, i) => {
+    dot.className = 'step-dot';
+    if (isSos) {
+      dot.classList.add('sos');
+    } else if (i < idx) {
+      dot.classList.add('done');
+    } else if (i === idx || (idx === -1 && i === 0)) {
+      dot.classList.add('active');
+    }
+  });
+
+  document.getElementById('metaFsm').textContent =
+    `CallSID: ${localSession.callSid || currentCallSid} · Turns: ${localSession.turnCount || 0} · Barge-Ins: ${localSession.interruptCount || 0}`;
+}
+
+function updateKpiStrip(kpis, integrity) {
+  if (kpis) lastKpis = kpis;
+  if (integrity) lastIntegrity = integrity;
+  if (kpis) {
+    document.getElementById('statTickets').textContent = t('cases')(kpis.totalTickets || allTickets.length || 1);
+    const savedStr = Number(kpis.totalPropertyMgmtSavingsHkd || 0).toLocaleString('en-US');
+    document.getElementById('statSaved').textContent = t('savedShort')(savedStr);
+    document.getElementById('statLatency').textContent = `${kpis.avgTriageLatencyMs ?? 1.4}ms`;
+  }
+  const ok = integrity ? integrity.valid : (kpis ? kpis.ledgerVerified : true);
+  const height = integrity ? integrity.totalEntries : (kpis ? kpis.ledgerHeight : 1);
+  const head = (integrity?.headHash || kpis?.ledgerHeadHash || '').slice(0, 14);
+  const ledgerEl = document.getElementById('kpiLedger');
+  ledgerEl.textContent = ok ? 'VERIFIED ✓' : 'TAMPER ALERT ✗';
+  ledgerEl.className = ok ? 'dev-chip ok' : 'dev-chip danger';
+  document.getElementById('kpiLedgerSub').textContent =
+    `Block #${height} · Head ${head ? head + '…' : 'genesis'}`;
+}
+
 function renderSmsReceiptCard(receipt) {
-  const badge = document.getElementById('smsModeBadge');
   const body = document.getElementById('smsReceiptBody');
-  const statusEl = document.getElementById('smsDeliveryStatus');
-  if (!body || !badge) return;
+  if (!body) return;
   if (!receipt) {
-    badge.textContent = 'Awaiting Dispatch';
-    badge.className = 'pill';
-    body.textContent = 'Complete district & floor confirmation to issue the Bilingual Resident & Property-Manager SMS/WhatsApp receipt.';
-    if (statusEl) statusEl.textContent = '';
+    body.innerHTML = `<div class="sms-box">${escHtml(uiLang === 'zh' ? '派單確認後自動生成雙語短訊。' : 'Bilingual SMS generates on dispatch.')}</div>`;
     return;
   }
-  selectedSmsTicketId = receipt.ticketId || selectedSmsTicketId;
-  const isLive = receipt.deliveryMode === 'twilio_rest_ready';
-  badge.textContent = isLive ? 'TWILIO REST READY' : 'DRY-RUN SIMULATED';
-  badge.className = isLive ? 'pill live' : 'pill fallback';
   body.innerHTML = `
-    <div class="sms-meta">
-      <span>ID: ${escHtml(receipt.receiptId)}</span>
-      <span>License: ${escHtml(receipt.contractorLicense)}</span>
-      <span>ETA: ${escHtml(receipt.etaMinutes)}m</span>
-      <span>Ref: ${escHtml(receipt.statutoryShortRef)}</span>
-      <span>Chain: #${escHtml(receipt.ledgerReceiptPrefix)}</span>
-    </div>
-    <div class="sms-bubble zh"><strong>[粵語住戶短訊 · Resident SMS]</strong><br>${escHtml(receipt.residentMessageZh)}</div>
-    <div class="sms-bubble en"><strong>[Property Manager SMS · EN]</strong><br>${escHtml(receipt.managerMessageEn)}</div>
+    <div class="sms-box"><strong>${escHtml(t('smsResTitle'))}</strong>${escHtml(receipt.residentMessageZh)}</div>
+    <div class="sms-box"><strong>${escHtml(t('smsPmTitle'))}</strong>${escHtml(receipt.managerMessageEn)}</div>
   `;
 }
 
 async function triggerSelectedSms() {
   const statusEl = document.getElementById('smsDeliveryStatus');
-  if (!selectedSmsTicketId) {
-    if (statusEl) statusEl.textContent = 'No confirmed dispatch ticket selected yet.';
-    return;
-  }
+  if (!selectedTicketId) return;
   try {
-    const res = await fetch(`/api/tickets/${encodeURIComponent(selectedSmsTicketId)}/send-sms`, {
+    const res = await fetch(`/api/tickets/${encodeURIComponent(selectedTicketId)}/send-sms`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
     const data = await res.json();
     if (!res.ok) {
-      if (statusEl) statusEl.textContent = `SMS error: ${data.error || res.status}`;
+      statusEl.textContent = data.error || String(res.status);
       return;
     }
     if (data.smsReceipt) renderSmsReceiptCard(data.smsReceipt);
-    const mode = data.delivery?.mode || 'dry_run_simulated';
-    const to = data.delivery?.to || '+852-ELDERLY-DEMO';
-    const sidPart = data.delivery?.messageSid ? ` · SID ${data.delivery.messageSid}` : '';
-    if (statusEl) {
-      statusEl.textContent = `✓ Dispatched ${data.smsReceipt?.receiptId || ''} -> ${to} (${mode}${sidPart})`;
-    }
-    addMsg(`📩 Bilingual SMS receipt ${data.smsReceipt?.receiptId || ''} processed via ${mode} for ${data.ticketId}`, 'sys');
+    statusEl.textContent = `✓ ${t('smsSent')(data.smsReceipt?.receiptId || selectedTicketId)}`;
   } catch (err) {
-    if (statusEl) statusEl.textContent = `SMS request failed: ${err.message}`;
+    statusEl.textContent = err.message;
   }
 }
 
 function renderEstateRiskPanel(analytics) {
   if (!analytics) return;
+  lastAnalytics = analytics;
   const score = Number(analytics.overallPortfolioRiskScore || 0);
   const scoreBadge = document.getElementById('riskScoreBadge');
   const mbisBadge = document.getElementById('mbisCountBadge');
-  if (scoreBadge) {
-    scoreBadge.textContent = `Portfolio Risk: ${score}/100`;
-    scoreBadge.className = score >= 70 ? 'pill danger' : (score >= 35 ? 'pill fallback' : 'pill live');
-  }
-  if (mbisBadge) {
-    const count = Number(analytics.mbisHotspotCount || 0);
-    mbisBadge.textContent = `Cap. 123 MBIS Hotspots: ${count}`;
-    mbisBadge.className = count > 0 ? 'pill danger' : 'pill live';
-  }
+  scoreBadge.textContent = uiLang === 'zh' ? `風險: ${score}/100` : `Risk: ${score}/100`;
+  scoreBadge.className = score >= 70 ? 'dev-chip danger' : (score >= 35 ? 'dev-chip warn' : 'dev-chip ok');
+
+  const count = Number(analytics.mbisHotspotCount || 0);
+  mbisBadge.textContent = uiLang === 'zh' ? `MBIS 熱點: ${count}` : `MBIS Hotspots: ${count}`;
+  mbisBadge.className = count > 0 ? 'dev-chip danger' : 'dev-chip ok';
 
   const proj = analytics.portfolioProjection || {};
-  const callsEl = document.getElementById('projCalls');
-  const savEl = document.getElementById('projSavings');
-  const savBreakEl = document.getElementById('projSavingsBreak');
-  const hrsEl = document.getElementById('projHours');
-  if (callsEl) callsEl.textContent = `${Number(proj.annualPortfolioCallsProjected || 0).toLocaleString('en-US')}/yr`;
-  if (savEl) savEl.textContent = `HK$ ${Number(proj.annualTotalCostAvoidanceHkd || 0).toLocaleString('en-US')}`;
-  if (savBreakEl) {
-    savBreakEl.textContent =
-      `Hotline HK$${Number(proj.annualCallCenterSavingsHkd || 0).toLocaleString('en-US')} + Risk HK$${Number(proj.annualLitigationAndEscalationAvoidedHkd || 0).toLocaleString('en-US')}`;
-  }
-  if (hrsEl) hrsEl.textContent = `${Number(proj.annualAgentHoursSaved || 0).toLocaleString('en-US')} hrs`;
+  document.getElementById('projCalls').textContent = `${Number(proj.annualPortfolioCallsProjected || 0).toLocaleString('en-US')}`;
+  document.getElementById('projSavings').textContent = `HK$${(Number(proj.annualTotalCostAvoidanceHkd || 0) / 1e6).toFixed(1)}M`;
+  document.getElementById('projHours').textContent = `${Number(proj.annualAgentHoursSaved || 0).toLocaleString('en-US')}h`;
 
-  const listEl = document.getElementById('estateRiskList');
-  if (!listEl) return;
   const profiles = Array.isArray(analytics.districtProfiles) ? analytics.districtProfiles : [];
-  if (profiles.length === 0) {
-    listEl.innerHTML = '<div style="font-size:.75rem;color:#94a3b8">No district defects analyzed yet.</div>';
-    return;
-  }
-  listEl.innerHTML = profiles.slice(0, 6).map((d) => {
+  document.getElementById('estateRiskList').innerHTML = profiles.slice(0, 5).map((d) => {
     const s = Math.max(0, Math.min(100, Number(d.riskScore || 0)));
-    const barColor = s >= 70 ? '#ef4444' : (s >= 35 ? '#f59e0b' : (s >= 18 ? '#22d3ee' : '#10b981'));
-    const tierClass = 'tier-' + escHtml(d.riskTier || 'LOW');
+    const col = s >= 70 ? '#DC2626' : (s >= 35 ? '#D97706' : '#0D9488');
     return `
-      <div class="risk-item">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-          <strong>${escHtml(d.district)} <span style="color:#94a3b8;font-weight:600">(${Number(d.ticketCount || 0)} cases${d.critical999Count ? ` · ${Number(d.critical999Count)} SOS` : ''})</span></strong>
-          <span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
-            ${d.mandatoryMbisFlag ? '<span class="tier-badge tier-MANDATORY_MBIS">⚠️ CAP. 123 MBIS WATCH</span>' : ''}
-            <span class="tier-badge ${tierClass}">${escHtml(d.riskTier)} · ${s}/100</span>
-          </span>
+      <div class="risk-row">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <strong>${escHtml(d.district)}</strong>
+          <span style="font-variant-numeric:tabular-nums;color:${col};font-weight:700">${s}/100</span>
         </div>
-        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:${s}%;background:${barColor}"></div></div>
-        <div style="color:#cbd5e1;font-size:.71rem">${escHtml(d.recommendedAction)}</div>
+        <div class="risk-track"><div class="risk-fill" style="width:${s}%;background:${col}"></div></div>
       </div>
     `;
   }).join('');
@@ -432,54 +1769,6 @@ async function refreshEstateRisk() {
   const res = await fetch('/api/analytics/estate-risk?estates=50');
   const data = await res.json();
   renderEstateRiskPanel(data);
-}
-
-function updateFsmUi(snap) {
-  if (!snap) return;
-  localSession = { ...localSession, ...snap };
-  document.querySelectorAll('#fsmSteps .fsm-step').forEach((el) => {
-    el.classList.toggle('active', el.getAttribute('data-state') === localSession.state);
-  });
-  document.getElementById('metaCallSid').textContent = 'CallSID: ' + (localSession.callSid || currentCallSid);
-  document.getElementById('metaTurn').textContent =
-    `Turns: ${localSession.turnCount || 0} · Lang: ${localSession.lang || 'zh-HK'} (Switches: ${localSession.languageSwitches || 0})`;
-  document.getElementById('metaBarge').textContent = `Barge-Ins: ${localSession.interruptCount || 0}`;
-}
-
-function updateKpiStrip(kpis, integrity) {
-  if (kpis) {
-    document.getElementById('kpiAutoRate').textContent = `${kpis.autonomousResolutionRatePct}%`;
-    document.getElementById('kpiAutoSub').textContent =
-      `${kpis.totalTickets} active tickets · ${kpis.totalHandleTimeSavedMinutes}m agent time saved`;
-    document.getElementById('kpiLatency').textContent = `${kpis.avgTriageLatencyMs} ms`;
-    document.getElementById('kpiSavings').textContent =
-      'HK$ ' + Number(kpis.totalPropertyMgmtSavingsHkd || 0).toLocaleString('en-US');
-    document.getElementById('kpiSavingsSub').textContent =
-      `Hotline HK$${Number(kpis.totalCallCenterSavingsHkd || 0).toLocaleString('en-US')} + Risk Avoided HK$${Number(kpis.totalAvoidedLiabilityHkd || 0).toLocaleString('en-US')}`;
-  }
-  const ok = integrity ? integrity.valid : (kpis ? kpis.ledgerVerified : true);
-  const height = integrity ? integrity.totalEntries : (kpis ? kpis.ledgerHeight : 1);
-  const head = (integrity?.headHash || kpis?.ledgerHeadHash || '').slice(0, 12);
-  const ledgerEl = document.getElementById('kpiLedger');
-  ledgerEl.textContent = ok ? 'VERIFIED ✓' : 'TAMPER ALERT ✗';
-  ledgerEl.style.color = ok ? '#34d399' : '#ef4444';
-  document.getElementById('kpiLedgerSub').textContent =
-    `Height #${height} · Head ${head ? head + '…' : 'genesis'}`;
-}
-
-function setWsBadge(connected) {
-  wsReady = connected;
-  const b = document.getElementById('wsBadge');
-  const t = document.getElementById('transportLabel');
-  if (connected) {
-    b.textContent = '🟢 LIVE WS /ws (RFC 6455)';
-    b.className = 'pill live';
-    if (t) { t.textContent = 'Native WebSocket /ws'; t.style.color = '#34d399'; }
-  } else {
-    b.textContent = '🟡 HTTP Fallback (/api/simulate-turn)';
-    b.className = 'pill fallback';
-    if (t) { t.textContent = 'HTTP Fallback Mode'; t.style.color = '#fbbf24'; }
-  }
 }
 
 function connectRelayWebSocket() {
@@ -508,15 +1797,16 @@ function connectRelayWebSocket() {
         lastSpokenReply = msg.token || '';
         const isSos = /999|SOS-999|即時生命危險|life-safety hazard/i.test(lastSpokenReply);
         addMsg(lastSpokenReply, isSos ? 'sos' : 'agent');
+        pulseWaveform(isSos ? 1.0 : 0.85, 2200);
         speakTts(lastSpokenReply, /[\u4e00-\u9fff]/.test(lastSpokenReply) ? 'zh-HK' : 'en-US');
-        loadTickets();
+        loadTickets(true);
       } else if (msg.type === 'session_state') {
         if (msg.session) updateFsmUi(msg.session);
         if (msg.kpis) updateKpiStrip(msg.kpis, null);
         if (msg.smsReceipt) {
+          selectedTicketId = msg.smsReceipt.ticketId || selectedTicketId;
           renderSmsReceiptCard(msg.smsReceipt);
-          const statusEl = document.getElementById('smsDeliveryStatus');
-          if (statusEl) statusEl.textContent = '';
+          document.getElementById('smsDeliveryStatus').textContent = '';
         }
       }
     };
@@ -532,6 +1822,8 @@ function speakTts(text, lang) {
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang || 'zh-HK';
+    u.onstart = () => pulseWaveform(0.92, 4000);
+    u.onend = () => { waveTarget = callActive ? 0.25 : 0.14; };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch {}
@@ -541,8 +1833,10 @@ async function sendTurn(override) {
   const inp = document.getElementById('inp');
   const txt = (override || inp.value).trim();
   if (!txt) return;
+  ensureCallStarted();
   inp.value = '';
   addMsg(txt, 'caller');
+  pulseWaveform(0.88, 1500);
 
   const promptFrame = { type: 'prompt', voicePrompt: txt, last: true };
   if (ws && ws.readyState === WebSocket.OPEN) {
@@ -551,7 +1845,6 @@ async function sendTurn(override) {
     return;
   }
 
-  // Seamless HTTP fallback if WebSocket is disconnected
   logWire('HTTP TX -> /api/simulate-turn', { callSid: currentCallSid, ...promptFrame });
   const res = await fetch('/api/simulate-turn', {
     method: 'POST',
@@ -559,31 +1852,35 @@ async function sendTurn(override) {
     body: JSON.stringify({ callSid: currentCallSid, utterance: txt }),
   });
   const data = await res.json();
-  logWire('HTTP RX <-', { type: 'text', token: (data.reply || '').slice(0, 76) + '...', last: true, fsmState: data.fsmState });
+  logWire('HTTP RX <-', { type: 'text', token: (data.reply || '').slice(0, 72) + '...', fsmState: data.fsmState });
   lastSpokenReply = data.reply || '';
-  addMsg(lastSpokenReply, data.action === 'escalate_999' ? 'sos' : 'agent');
+  const isSos = data.action === 'escalate_999';
+  addMsg(lastSpokenReply, isSos ? 'sos' : 'agent');
   if (data.session) updateFsmUi(data.session);
   if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  if (data.ticket?.id) selectedTicketId = data.ticket.id;
   if (data.smsReceipt) {
     renderSmsReceiptCard(data.smsReceipt);
-    const statusEl = document.getElementById('smsDeliveryStatus');
-    if (statusEl) statusEl.textContent = '';
+    document.getElementById('smsDeliveryStatus').textContent = '';
   }
+  pulseWaveform(isSos ? 1.0 : 0.85, 2200);
   speakTts(lastSpokenReply, data.lang === 'zh-HK' ? 'zh-HK' : 'en-US');
-  loadTickets();
+  loadTickets(true);
 }
 
 async function simulateBargeIn() {
+  ensureCallStarted();
   if ('speechSynthesis' in window) {
     try { speechSynthesis.cancel(); } catch {}
   }
+  pulseWaveform(0.35, 600);
   const snippet = (lastSpokenReply || '系統語音播報中...').slice(0, 36);
   const interruptFrame = {
     type: 'interrupt',
     utteranceUntilInterrupt: snippet,
     durationUntilInterruptMs: 840,
   };
-  addMsg(`⚡ [Caller Barge-In Interrupt] TTS halted at "${snippet}..." — listening to caller immediately`, 'sys');
+  addMsg(t('bargeNotice'), 'sys');
 
   if (ws && ws.readyState === WebSocket.OPEN) {
     logWire('WS TX -> /ws', interruptFrame);
@@ -605,10 +1902,19 @@ function resetCallSession() {
     try { speechSynthesis.cancel(); } catch {}
   }
   currentCallSid = makeCallSid();
-  localSession = { callSid: currentCallSid, state: 'GREETING', turnCount: 0, lang: 'zh-HK', languageSwitches: 0, interruptCount: 0 };
+  callSeconds = 0;
+  localSession = {
+    callSid: currentCallSid,
+    state: 'GREETING',
+    turnCount: 0,
+    lang: uiLang === 'zh' ? 'zh-HK' : 'en-HK',
+    languageSwitches: 0,
+    interruptCount: 0,
+  };
   updateFsmUi(localSession);
+  updateCallTimerLabel();
   document.getElementById('chat').innerHTML =
-    '<div class="msg agent">已開啟新來電（' + escHtml(currentCallSid) + '）！請直接講廣東話、英文或中英夾雜說明樓宇安全問題；如未講地址，系統會自動進入多輪追問（LOCATION_CLARIFY）。</div>';
+    `<div class="bubble agent" id="initialGreeting">${escHtml(t('greeting'))}</div>`;
   if (ws && ws.readyState === WebSocket.OPEN) {
     const setupFrame = { type: 'setup', callSid: currentCallSid, transcriptionLanguage: 'yue-Hant-HK' };
     ws.send(JSON.stringify(setupFrame));
@@ -618,25 +1924,31 @@ function resetCallSession() {
   }
 }
 
-function preset(t) { sendTurn(t); }
-
-function addMsg(t, cls) {
+function addMsg(txt, cls) {
   const box = document.getElementById('chat');
   const d = document.createElement('div');
-  d.className = 'msg ' + cls;
-  d.textContent = t;
+  d.className = 'bubble ' + cls;
+  d.textContent = txt;
   box.appendChild(d);
   box.scrollTop = box.scrollHeight;
 }
 
 function toggleMic(btn) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('SpeechRecognition unavailable in this browser; use scenario buttons or text input.'); return; }
+  if (!SR) {
+    addMsg(uiLang === 'zh' ? '瀏覽器不支援咪高峰，請按下方情境鍵。' : 'SpeechRecognition unavailable; tap a scenario pill.', 'sys');
+    return;
+  }
+  ensureCallStarted();
   const r = new SR();
-  r.lang = localSession.lang === 'en-HK' ? 'en-US' : 'zh-HK';
-  btn.textContent = '🔴 Listening...';
-  r.onresult = (e) => { btn.textContent = '🎤 Speak 粵/EN'; sendTurn(e.results[0][0].transcript); };
-  r.onerror = () => { btn.textContent = '🎤 Speak 粵/EN'; };
+  r.lang = uiLang === 'en' ? 'en-US' : 'zh-HK';
+  btn.textContent = t('micListening');
+  pulseWaveform(0.7, 5000);
+  r.onresult = (e) => {
+    btn.textContent = t('mic');
+    sendTurn(e.results[0][0].transcript);
+  };
+  r.onerror = () => { btn.textContent = t('mic'); };
   r.start();
 }
 
@@ -665,9 +1977,11 @@ function playDtmfTone(digit) {
 }
 
 async function pressDtmf(d) {
+  ensureCallStarted();
   playDtmfTone(d);
   const dtmfFrame = { type: 'dtmf', digit: d };
-  addMsg(`[DTMF Keypad Pressed: ${d}]`, 'caller');
+  addMsg(`DTMF #${d}`, 'caller');
+  pulseWaveform(d === '9' ? 1.0 : 0.72, 1500);
 
   if (ws && ws.readyState === WebSocket.OPEN) {
     logWire('WS TX -> /ws', dtmfFrame);
@@ -685,112 +1999,140 @@ async function pressDtmf(d) {
   addMsg(data.reply, data.action === 'escalate_999' ? 'sos' : 'agent');
   if (data.session) updateFsmUi(data.session);
   if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  if (data.ticket?.id) selectedTicketId = data.ticket.id;
   if (data.smsReceipt) renderSmsReceiptCard(data.smsReceipt);
-  loadTickets();
+  loadTickets(true);
 }
 
 async function verifyChainNow() {
   const res = await fetch('/api/ledger/verify');
   const data = await res.json();
   updateKpiStrip(null, data.integrity);
-  addMsg(
-    data.integrity.valid
-      ? `🔐 Cryptographic Audit Chain VERIFIED ✓ (${data.integrity.totalEntries} SHA-256 linked blocks, head ${data.integrity.headHash.slice(0, 16)}…)`
-      : `🚨 Audit Chain Tamper Detected at block #${data.integrity.brokenAtIndex}: ${data.integrity.reason}`,
-    'sys'
-  );
 }
 
-const COORDS = {
-  '深水埗': [175, 62], 'Sham Shui Po': [175, 62],
-  '旺角': [242, 80], 'Mong Kok': [242, 80],
-  '紅磡': [322, 92], 'Hung Hom': [322, 92], '土瓜灣': [330, 82],
-  '觀塘': [420, 84], 'Kwun Tong': [420, 84],
-  '荃灣': [85, 58], 'Tsuen Wan': [85, 58],
-  '灣仔': [262, 158], 'Wan Chai': [262, 158],
-  '中環': [182, 158], 'Central': [182, 158],
-  '北角': [362, 158], 'North Point': [362, 158],
-};
+function selectTicket(id) {
+  if (!ticketsById.has(id)) return;
+  selectedTicketId = id;
+  document.getElementById('smsDeliveryStatus').textContent = '';
+  renderMapAndCard();
+}
 
-async function loadTickets() {
+function shortCategory(ticket) {
+  if (!ticket) return '--';
+  if (ticket.escalatedTo999) return uiLang === 'zh' ? '999 緊急生命危險' : '999 Life-Safety Emergency';
+  if (uiLang === 'en') {
+    if (ticket.code === 'MBIS-SPALL-01') return 'Concrete Spalling';
+    if (ticket.code === 'CAP344-LEAK-02') return 'Water Seepage';
+    if (ticket.code === 'FIRE-EXIT-03') return 'Fire Door Hazard';
+    if (ticket.code === 'LIFT-COMMON-04') return 'Lift / Common Fault';
+  }
+  return String(ticket.category || '').split('／')[0];
+}
+
+function renderMapAndCard() {
+  const pins = document.getElementById('mapPins');
+  const tabs = document.getElementById('ticketTabs');
+  if (!allTickets.length) return;
+
+  if (!selectedTicketId || !ticketsById.has(selectedTicketId)) {
+    selectedTicketId = allTickets[0].id;
+  }
+  const active = ticketsById.get(selectedTicketId) || allTickets[0];
+
+  // Top-right district switcher chips (up to 4 latest)
+  tabs.innerHTML = allTickets.slice(0, 4).map((tk) => {
+    const isAct = tk.id === active.id;
+    const isSos = tk.escalatedTo999;
+    return `<button type="button" class="ticket-tab ${isAct ? 'active' : ''} ${isSos ? 'sos' : ''}" data-tid="${escHtml(tk.id)}">
+      ${isSos ? '🚨 ' : ''}${escHtml(tk.district || 'HK')}
+    </button>`;
+  }).join('');
+
+  // Render map pins (inactive first, active pulsing on top)
+  const ordered = [...allTickets.slice(0, 12)].sort((a, b) => (a.id === active.id ? 1 : b.id === active.id ? -1 : 0));
+  pins.innerHTML = ordered.map((tk, i) => {
+    const [cx, cy] = COORDS[tk.district] || [375 + ((i * 29) % 120) - 60, 215];
+    const isAct = tk.id === active.id;
+    const col = tk.escalatedTo999 ? '#DC2626' : (tk.severity === 'HIGH' ? '#D97706' : '#0D9488');
+    const ripple = isAct
+      ? `<circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="${col}" stroke-width="2.5" class="pin-ripple"/>
+         <circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="${col}" stroke-width="2" class="pin-ripple delay"/>`
+      : '';
+    return `<g class="pin-clickable" data-tid="${escHtml(tk.id)}">
+      ${ripple}
+      <circle cx="${cx}" cy="${cy}" r="${isAct ? 9 : 6}" fill="${col}" stroke="#FFFFFF" stroke-width="${isAct ? 3 : 2}"/>
+    </g>`;
+  }).join('');
+
+  // Floating 派單卡片
+  const card = document.getElementById('dispatchCard');
+  const dot = document.getElementById('dcDot');
+  const sla = document.getElementById('dcSla');
+  const d = active.dispatch || {};
+  const roi = d.roi || {};
+  const isSos = Boolean(active.escalatedTo999);
+  const isHigh = !isSos && active.severity === 'HIGH';
+
+  card.classList.toggle('sos', isSos);
+  dot.className = 'dc-dot ' + (isSos ? 'sos' : isHigh ? 'high' : '');
+  sla.className = 'dc-sla ' + (isSos ? 'sos' : isHigh ? 'high' : '');
+  sla.textContent = isSos ? t('slaSos') : t('slaHours')(active.slaHours || 24);
+
+  document.getElementById('dcTitle').textContent = shortCategory(active);
+  document.getElementById('dcLoc').textContent = `${active.district || '--'} · ${active.unit || '--'}`;
+
+  const contractorName = uiLang === 'zh'
+    ? (d.contractorNameZh || d.contractorName || '緊急應變隊')
+    : (d.contractorNameEn || d.contractorName || 'Emergency Response');
+  document.getElementById('dcContractor').textContent = contractorName;
+  const etaEl = document.getElementById('dcEta');
+  etaEl.textContent = isSos ? t('etaSos') : (d.etaMinutes ? t('etaMin')(d.etaMinutes) : '--');
+  etaEl.className = 'dc-metric-v ' + (isSos ? 'crimson' : 'teal');
+
+  document.getElementById('dcSaved').textContent = `HK$ ${Number(roi.totalNetSavingsHkd || 0).toLocaleString('en-US')}`;
+  document.getElementById('dcNoticeBtn').href = `/api/tickets/${encodeURIComponent(active.id)}/notice`;
+
+  renderSmsReceiptCard(active.smsReceipt || null);
+}
+
+async function loadTickets(selectNewest = false) {
   const res = await fetch('/api/tickets');
   const data = await res.json();
   if (data.signatureVerificationMode) updateSecurityBadge(data.signatureVerificationMode);
-  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
   if (data.estateRisk) renderEstateRiskPanel(data.estateRisk);
 
+  allTickets = Array.isArray(data.tickets) ? data.tickets : [];
   ticketsById.clear();
-  for (const t of data.tickets || []) {
-    if (t && t.id) ticketsById.set(t.id, t);
+  for (const tk of allTickets) {
+    if (tk && tk.id) ticketsById.set(tk.id, tk);
   }
-  const latestWithSms = (data.tickets || []).find((t) => t.smsReceipt);
-  if (selectedSmsTicketId && ticketsById.get(selectedSmsTicketId)?.smsReceipt) {
-    renderSmsReceiptCard(ticketsById.get(selectedSmsTicketId).smsReceipt);
-  } else if (latestWithSms) {
-    renderSmsReceiptCard(latestWithSms.smsReceipt);
+  if (selectNewest && allTickets.length > 0) {
+    selectedTicketId = allTickets[0].id;
   }
-
-  const pins = document.getElementById('mapPins');
-  if (pins) {
-    pins.innerHTML = (data.tickets || []).slice(0, 14).map((t, i) => {
-      const [cx, cy] = COORDS[t.district] || [215 + (i * 23) % 165, 76];
-      const col = t.escalatedTo999 ? '#ef4444' : (t.severity === 'HIGH' ? '#f59e0b' : '#22d3ee');
-      return `<circle cx="${cx}" cy="${cy}" r="${t.escalatedTo999 ? 11 : 7}" fill="${col}" fill-opacity="0.32"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
-    }).join('');
-  }
-
-  document.getElementById('tickets').innerHTML = (data.tickets || []).map((t) => {
-    const d = t.dispatch || {};
-    const roi = d.roi || {};
-    const noticeUrl = `/api/tickets/${encodeURIComponent(t.id)}/notice`;
-    return `
-      <div class="ticket ${escHtml(t.severity)}">
-        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
-          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <strong>${escHtml(t.id)} · ${escHtml(t.category)}</strong>
-            ${t.codeSwitched ? '<span class="tag-cs">粵/EN Code-Switch</span>' : ''}
-          </span>
-          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <span style="font-size:.69rem;padding:2px 7px;border-radius:5px;background:#0f172a;border:1px solid #334155;color:#cbd5e1">${escHtml(t.fsmState || 'DISPATCH_CONFIRMED')}</span>
-            <span style="font-weight:800;color:${t.escalatedTo999 ? '#fca5a5' : '#34d399'}">${t.escalatedTo999 ? '🚨 999 ESCALATED' : `SLA ${escHtml(t.slaHours)}h · ${escHtml(t.severity)}`}</span>
-            ${t.smsReceipt ? `<button type="button" class="btn-ghost" data-sms-ticket-id="${escHtml(t.id)}" style="padding:3px 8px;font-size:.71rem;border-color:#10b981;color:#6ee7b7">📩 ${escHtml(t.smsReceipt.receiptId)}</button>` : ''}
-            <a class="btn-ghost" style="padding:3px 8px;font-size:.71rem;border-color:#38bdf8;color:#67e8f9" href="${noticeUrl}" target="_blank" rel="noopener">📄 Print Cap. 123 Notice</a>
-          </span>
-        </div>
-        <div style="color:#cbd5e1;margin-top:5px">"${escHtml(t.transcript)}"</div>
-        <div style="color:#93c5fd;margin-top:4px;font-size:.75rem">📍 ${escHtml(t.district)} (${escHtml(t.unit)}) · ⚖️ ${escHtml(t.statutoryRef)}</div>
-        ${d.dispatchId ? `
-        <div class="dispatch-box">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <span>👷 <strong>${escHtml(d.contractorNameZh || d.contractorName)}</strong> (<code>${escHtml(d.regLicense)}</code>)</span>
-            <span style="color:#34d399;font-weight:700">ETA ${escHtml(d.etaMinutes)}m · Saved HK$${Number(roi.totalNetSavingsHkd || 0).toLocaleString('en-US')}</span>
-          </div>
-          <div style="color:#94a3b8;margin-top:2px;font-size:.72rem">Order ${escHtml(d.dispatchId)} (${escHtml(d.dispatchStatus)}) · Est. Works HK$${Number(t.estRepairHkd || 0).toLocaleString('en-US')} · ${escHtml(d.crewLead)}</div>
-        </div>` : ''}
-        <div class="mono">Block #${escHtml(t.ledgerBlockIndex ?? 0)} · Voice SHA-256: ${escHtml(t.sha256)}${t.ledgerEntryHash ? ` · Chain: ${escHtml(t.ledgerEntryHash.slice(0, 20))}…` : ''}</div>
-      </div>
-    `;
-  }).join('');
+  if (data.kpis) updateKpiStrip(data.kpis, data.ledgerIntegrity);
+  renderMapAndCard();
 }
 
-document.getElementById('tickets').addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-sms-ticket-id]');
-  if (!btn) return;
-  const tid = btn.getAttribute('data-sms-ticket-id');
-  const ticket = ticketsById.get(tid);
-  if (ticket && ticket.smsReceipt) {
-    selectedSmsTicketId = ticket.id;
-    renderSmsReceiptCard(ticket.smsReceipt);
-    const statusEl = document.getElementById('smsDeliveryStatus');
-    if (statusEl) statusEl.textContent = `Viewing receipt for ${ticket.id} — click "Send / Preview SMS" to dispatch.`;
-    document.getElementById('smsReceiptCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+document.getElementById('ticketTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-tid]');
+  if (btn) selectTicket(btn.getAttribute('data-tid'));
+});
+document.getElementById('mapPins').addEventListener('click', (e) => {
+  const pin = e.target.closest('[data-tid]');
+  if (pin) selectTicket(pin.getAttribute('data-tid'));
+});
+document.getElementById('inp').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendTurn();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') toggleDevDrawer(false);
 });
 
-document.getElementById('inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendTurn(); });
+renderDistrictLabels();
 updateFsmUi(localSession);
+startWaveformLoop();
 connectRelayWebSocket();
-loadTickets();
+loadTickets(true);
 </script>
 </body>
 </html>
